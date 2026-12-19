@@ -1,0 +1,6 @@
+numpy>=1.23
+scipy>=1.9
+pandas>=1.5
+# Optional: only needed for the independent PyTorch cross-check
+# (scripts/run_hye_pytorch.py and proteoform_quant/torch_model.py)
+# torch>=2.0

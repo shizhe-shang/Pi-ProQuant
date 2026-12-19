@@ -1,0 +1,27 @@
+# Raw data and intermediates (download per docs/DATA.md)
+data/
+data_full/
+matrices/
+sim/
+sim_v2/
+sim_hye/
+sim_hye_multirun/
+downloads/
+archive/
+venv/
+
+# Experiment outputs
+results/
+results_*/
+*_output/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.ipynb_checkpoints/
+
+# Editor / OS files
+.vscode/
+.DS_Store
