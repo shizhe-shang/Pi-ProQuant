@@ -47,3 +47,29 @@ cases byte-identical) inputs.
 - Two upstream IsoBayes issues (a parallel-MCMC runtime bug and an O(n²)
   performance bug in `aggregate_sim_pep`) were found and patched during this
   work; patches were submitted upstream.
+
+## CPTAC ccRCC DIA comparison
+
+Use the four-sample DIA-NN example distributed by SEPepQuant. The command emits
+gene-level agreement with the published SEPepQuant output, per-sample
+identifiability calls, and fractions for structurally identifiable genes.
+
+```bash
+git clone https://github.com/bzhanglab/SEPepQuant.git downloads/SEPepQuant_repo
+PYTHONPATH=. python benchmarks/run_ccrcc_dia.py downloads/SEPepQuant_repo results/ccrcc_dia
+```
+
+## Additional bottom-up results
+
+See the [experiment summary](../benchmarks/summaries/bottomup_20261221/README.md).
+For the UPS1 dose benchmark, install openpyxl and obtain the published wrProteo input:
+
+```bash
+git clone https://github.com/cran/wrProteo.git downloads/bottomup_public/wrProteo
+git -C downloads/bottomup_public/wrProteo checkout d4e896a3cf219773894d3e6fc602aa1a01b8e096
+python benchmarks/run_ups1_control.py downloads/bottomup_public/wrProteo results/ups1_control.tsv
+```
+
+Run `scripts/run_hye_differential.py` in each prepared HYE reference workspace,
+then pass the resulting tables to `benchmarks/summarize_hye_differential.py`.
+The summarizer takes an output path followed by inputs in `label=path` format.

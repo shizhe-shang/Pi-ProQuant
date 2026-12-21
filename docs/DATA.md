@@ -43,3 +43,17 @@ These directories are git-ignored (see `.gitignore`).
 
 The `benchmarks/` scripts assume tool-specific intermediate outputs; each
 script documents its expected inputs in its module docstring.
+
+## Additional bottom-up benchmarks
+
+| Dataset | Use | Availability |
+| --- | --- | --- |
+| CPTAC clear-cell renal cell carcinoma DIA, PDC000200 | Four DIA-NN samples distributed by SEPepQuant. Compare sample-level gene summaries and measure isoform identifiability. | [Study](https://pdc.cancer.gov/pdc/study/PDC000200) · [DIA-NN example and published outputs](https://github.com/bzhanglab/SEPepQuant#example-3-4-dia-samples-from-the-cptac_ccrcc-dataset) |
+| iPSC-to-cardiomyocyte TMT, PXD013426 | SEPepQuant paper time course and TPM1 isoform regulation. | [Original study](https://pmc.ncbi.nlm.nih.gov/articles/PMC6961840/) · [Archive](https://www.ebi.ac.uk/pride/archive/projects/PXD013426) |
+| WTC-11 multi-protease DDA, PXD064794 | IsoBayes paper dataset for holding out a protease. | [Raw files](https://www.ebi.ac.uk/pride/archive/projects/PXD064794) · [Processed archive](https://doi.org/10.6084/m9.figshare.24433576) |
+| HIquant standards, PXD008557 | Known-ratio protein mixtures for direct stoichiometry error once peptide mappings are aligned. | [Original study](https://pmc.ncbi.nlm.nih.gov/articles/PMC6317479/) |
+| UPS1 in E. coli, PXD026600 | Eight concentrations for measuring protein-level fold-change error and missingness. | [Benchmark study](https://pmc.ncbi.nlm.nih.gov/articles/PMC8841991/) |
+| UPS1 in yeast, PXD001819 | Independent label-free protein-level dilution control. | [Benchmark study](https://pmc.ncbi.nlm.nih.gov/articles/PMC4706616/) |
+
+Use known mixtures for accuracy, multi-protease holdouts for independent peptide evidence,
+and real tissue cohorts for coverage and cross-method agreement.
