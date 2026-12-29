@@ -1,0 +1,6 @@
+dataset	genes	spearman	overlap	pearson
+Jurkat subset	91	0.8	0.81	
+HCC label-free	677	0.68	0.73	0.899
+Jurkat full	2573	0.63	0.71	0.959
+WTC-11	5014	0.7	0.75	0.954
+HCC TMT	1529	0.66		0.935

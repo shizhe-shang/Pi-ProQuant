@@ -1,0 +1,287 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage{amsmath,amssymb,graphicx}
+\setlength{\textwidth}{178mm}
+\setlength{\oddsidemargin}{-9.4mm}
+\setlength{\textheight}{245mm}
+\setlength{\topmargin}{-18mm}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\baselinestretch}{1.09}
+\pagestyle{myheadings}
+\markright{\small\textsf{$\pi$-ProQuant\quad / \quad Supplementary information}}
+\newcommand{\note}[2]{\section*{\sffamily Supplementary Note S#1.\enspace #2}}
+\newcommand{\panel}[4]{\par\addvspace{6pt}\noindent
+\begin{minipage}{\linewidth}
+\centering\includegraphics[width=\linewidth]{figures/FigS#1.pdf}\par
+\vspace{1pt}
+\begin{minipage}{.98\linewidth}
+\small\textbf{Figure S#1. #2}\enspace #3 #4\par
+\end{minipage}
+\end{minipage}\par}
+\begin{document}
+\thispagestyle{plain}
+{\Large\sffamily\bfseries Supplementary information\par}
+{\large $\pi$-ProQuant: assessing identifiability and estimating protein isoform proportions from shared peptides\par}
+S. Shang \quad School of Computer Science and Engineering, Beihang University, Beijing 100191, China
+
+\note{1}{When do peptide classes identify isoform proportions?}
+Let $C$ be the matrix of class multiplicities, $w_t=\sum_m C_{mt}>0$,
+$W=\operatorname{diag}(w)$ and $A=CW^{-1}$. The columns of $A$ sum to one.
+For $\theta$ in the relative interior of the simplex, write
+\[
+ q=\varphi(\theta)=\frac{W\theta}{w^\top\theta},\qquad
+ p=Aq,\qquad
+ \theta=\varphi^{-1}(q)=\frac{W^{-1}q}{\mathbf 1^\top W^{-1}q}.
+\]
+Both maps between $\theta$ and $q$ are smooth. Their derivatives are
+mutual inverses on the tangent space $H=\{v:\mathbf 1^\top v=0\}$.
+Consequently, for an orthonormal basis $B$ of $H$,
+$\operatorname{rank}(A J_\varphi B)=\operatorname{rank}(AB)$.
+
+\textbf{Sufficiency.} If the rank is $T-1$, then $A$ is injective on $H$.
+Two compositions with the same $p$ have $q_1-q_2\in H\cap\ker A=\{0\}$.
+Applying the inverse map gives $\theta_1=\theta_2$. This argument establishes
+uniqueness across the simplex under the stated positive-weight assumption.
+
+\textbf{Necessity in the interior.} If the rank is smaller, choose a nonzero
+$v\in H\cap\ker A$. For sufficiently small $\epsilon>0$, $q\pm\epsilon v$
+remain positive, sum to one and give the same $p$. Applying $\varphi^{-1}$
+produces arbitrarily close distinct compositions. At a boundary point, a
+null direction must also be feasible. The interior equivalence alone cannot
+establish pointwise non-identifiability on every face.
+
+\textbf{Numerical interpretation.} Identical columns make the corresponding
+isoforms indistinguishable. Conversely, three classes mapping to pairs
+$\{1,2\}$, $\{1,3\}$ and $\{2,3\}$ with unit multiplicities yield an invertible
+$C$ even without unique peptides. The rank test concerns the complete mapping.
+For a rectangular Jacobian, count singular values above $10^{-10}$ and require
+$T-1$ of them. With fewer rows than tangent coordinates, the last singular
+value returned by a reduced decomposition alone can be misleading.
+The archived implementation uses this last value. The number of affected
+genes in the original benchmarks remains to be established.
+The smallest eigenvalue of the restricted information divided by total count
+describes precision per count and depends on the fitted composition.
+
+\note{2}{Interval construction and calibration}
+Let $N=\sum_m Y_m$, $\hat\mu_m=Np_m(\hat\theta)$ and
+$D=\{m:\hat\mu_m>10^{-12}\}$. For $|D|>T$, the implementation sets
+\[
+ \hat\phi=\max\left(1,\frac{1}{|D|-T}
+ \sum_{m\in D}\frac{(Y_m-\hat\mu_m)^2}{\hat\mu_m}\right),\qquad
+ \hat V=\hat\phi B(B^\top F B)^+B^\top .
+\]
+If residual degrees of freedom are unavailable, the dispersion factor defaults
+to one. For $M$ input classes, the critical value uses $\max(1,M-T)$ degrees
+of freedom. Each marginal interval is clipped to $[0,1]$. The pseudoinverse
+is a computational convention. An interval along an unidentifiable direction
+cannot establish that an isoform has been resolved.
+\newpage
+\section*{\sffamily Supplementary Note S2 continued}
+\textbf{Comparison of intervals.} Main Table 1 reports nominal 90\% coverage.
+The log and logit procedures propagate the adjusted covariance through the
+respective transformations before back-transformation. The beta approximation
+matches the marginal variance using allocation counts and the Fisher estimate.
+The parametric bootstrap uses 200 refits. The bias-corrected variant subtracts
+the median bootstrap shift on the logit scale before transforming the limits
+back. Across the six methods, adjusted Wald coverage was 0.949 on HYE and
+0.907 in simulation. These are development-set comparisons. The sensitivity
+analyses in Figures S1--S5 assess nominal 95\% intervals separately.
+
+\textbf{Two-condition analysis.} Let $R=4$ runs per condition. For each
+isoform and condition $c$, set $u_c$ to the larger of the sample standard
+deviation across run estimates and the mean within-run standard error, divided
+by $\sqrt R$. The interval for $\bar\theta_B-\bar\theta_A$ has half-width
+$2.447\sqrt{u_A^2+u_B^2}$. A gene is called if at least one isoform interval
+excludes zero. The reviewed HYE analysis contains 306 isoform records in
+136 genes. Isoform-level sensitivity counts changed isoforms only. Gene-level
+sensitivity counts genes in the assigned effect group.
+
+\begin{center}
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\hline
+Assigned effect & Isoform calls & Gene calls & Gene rate (exact 95\% interval)\\ \hline
+0 (false positives) & 1/81 & 1/35 & 2.9\% (0.1--14.9)\\
+0.10 & 3/70 & 2/35 & 5.7\% (0.7--19.2)\\
+0.25 & 19/66 & 10/33 & 30.3\% (15.6--48.7)\\
+0.50 & 46/66 & 23/33 & 69.7\% (51.3--84.4)\\
+$\geq 0.25$ (pooled) & 65/132 & 33/66 & 50.0\% (37.4--62.6)\\ \hline
+\end{tabular*}
+\end{center}
+The pooled row combines the preceding two rows. Intervals are descriptive.
+Isoforms in one gene share evidence. Treating them as independent observations
+would overlook this dependence.
+
+\note{3}{IsoBayes input settings and comparison populations}
+For multi-run HYE, the input conversion retains positive condition-B
+intensities, encodes each peptide's set of compatible isoforms and assigns
+a peptide posterior error probability of $10^{-4}$. All simulated peptide
+assignments are treated as correct. This setting exercises the error model
+under near-certain identification. It does not test robustness to false
+identifications. The transcript-informed analysis sets the input TPM to
+$100\theta_{B,t}$ before within-gene normalization. This deliberately
+supplies the simulated composition and serves as a diagnostic comparison.
+
+The reproduction record describes two changes to IsoBayes involving parallel
+sampling and the runtime of \texttt{aggregate\_sim\_pep}. The available
+summaries do not isolate the effect of either patch. Comparisons below use
+the intersection of isoforms across methods, then restrict it to identifiable
+genes. Each cell gives the number of isoforms and Spearman correlation.
+\begin{center}
+\begin{tabular*}{.92\linewidth}{@{\extracolsep{\fill}}lrr@{}}
+\hline
+Dataset & All shared isoforms & Identifiable subset\\ \hline
+Jurkat subset & 207 (0.798) & 62 (0.370)\\
+HCC label-free & 2,522 (0.681) & 923 (0.634)\\
+HCC TMT & 5,642 (0.656) & 2,257 (0.612)\\ \hline
+\end{tabular*}
+\end{center}
+Restriction changes both the genes and the range of proportions. Correlations
+describe concordance in different populations and cannot establish accuracy.
+\newpage
+\note{4}{Numerical checks of the EM implementation}
+We reproduced the three-isoform example in \texttt{tests/test\_against\_reference.py}.
+The rows of the class multiplicity matrix and the generating composition were
+\[
+ C=\begin{pmatrix}8&0&0\\0&8&0\\0&0&8\\3&3&0\\0&3&3\\2&2&2\end{pmatrix},
+ \quad w=(13,16,13)^\top,\qquad\theta=(0.50,0.35,0.15)^\top.
+\]
+With NumPy seed 42, 100,000 multinomial draws yielded counts
+$(28207,19929,8505,18282,10808,14269)$. We fitted the package EM routine at
+its reference-test defaults and the multinomial PyTorch model from a uniform
+composition. Adam used a learning rate of 0.05 and a loss-change tolerance of
+$10^{-9}$ with at most 3,000 updates. Both implementations used double precision.
+
+\begin{center}
+\begin{tabular*}{.91\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\hline
+Estimator & Isoform 1 & Isoform 2 & Isoform 3\\ \hline
+EM & 0.49748050 & 0.35252030 & 0.14999920\\
+PyTorch & 0.49747944 & 0.35252010 & 0.15000045\\ \hline
+\end{tabular*}
+\end{center}
+The maximum absolute difference was $1.25\times10^{-6}$. A central
+difference check of $p(\theta)$ along each orthonormal tangent direction
+(step $10^{-5}$) gave a maximum absolute Jacobian error of
+$2.02\times10^{-12}$. In a separate design with identical first and second
+columns, the smallest restricted singular value was $1.39\times10^{-17}$.
+
+In 300 further draws, mean root mean squared error on the proportion scale
+was 0.00158. The three marginal 90\% normal intervals had coverage 0.890,
+0.897 and 0.890. This reference test uses multinomial sampling without
+additional dropout or overdispersion. Its numerical agreement applies to
+this example. The separate HYE PyTorch script initializes from the EM fit
+and requires the original gene-level inputs.
+
+\note{5}{Protein-level controls and external agreement}
+\textbf{C2C12 (PXD012986).} For each OpenMS protein group, the analysis
+retains peptides with accession mappings confined to that group. It sums
+intensities by run and averages positive run totals within each state.
+For states 2--5, it subtracts the OpenMS log$_2$ fold change from the
+peptide-sum log$_2$ fold change, using state 1 as the common reference.
+The original manuscript reports a median signed difference of 0.000
+and a median absolute difference of 0.118 across eligible group--state
+pairs. These historical summaries await verification against the original
+group-level output.
+
+\textbf{UPS1 (PXD001819).} For each published protein summary, we compared
+mean log$_2$ intensities with the 12,500 amol reference, requiring at least
+two positive replicates per dose. At 25,000 amol the median absolute
+error was 0.166 for MaxQuant LFQ (44 proteins) and 0.138 for Proline (47).
+At 50 amol, errors were 4.059 (6) and 4.177 (40). The eligible sets differ.
+These are protein-level benchmarks of the published summaries.
+
+\textbf{CPTAC ccRCC.} In four DIA samples, gene totals agreed almost
+exactly because the analyses aggregated the same peptide signal. For
+16--22 genes per sample with complete singleton-group comparisons, Spearman
+correlations of isoform fractions ranged from 0.821 to 0.928. These values
+measure agreement on a selected subset.
+\newpage
+\linespread{1}\small
+\setlength{\parskip}{3pt}
+\section*{\sffamily Sensitivity analyses}
+We used repository revision \texttt{9c1c013} and the reviewed human
+UniProt proteome UP000005640 (release 2026\_04, 42,545 sequences including
+22,131 alternative isoforms). We selected genes with a shared peptide and
+at least one unique peptide per isoform. The mixed pool contained 100 genes
+with two to five isoforms. Seed 42 fixed pool selection and generating
+compositions. We varied one factor at a time using seeds 1000--1019.
+The 400 runs yielded 37,399 evaluable gene records. The same seeds and
+baseline settings recur across sweeps.
+
+Defaults were divisor 100, pseudocount strength 2, dropout 0.10, depth 1,000
+and multiplicative log-normal noise (CV 0.15). For each seed, (a) reports
+median per-gene log$_2$ MAE for positive estimate--truth pairs and (b) reports
+mean per-gene interval coverage for $\pi$-ProQuant. Dots beside each box show 20 seeds. Boxes span the interquartile range,
+centre lines mark medians and whiskers span the full range. The dashed
+line marks 95\% coverage. Shading in S4 identifies the three-gene pool.
+
+\panel{1}{Intensity scaling.}{The positive median intensity, floored at one,
+is divided by the indicated value before rounding intensities to counts.
+Increasing the divisor increases the effective count total.}
+{Median $\pi$-ProQuant error spans 0.281--0.289. Coverage falls from 94.7\% to 91.4\%.}
+
+\panel{2}{Pseudocount strength.}{Each EM update adds
+$\alpha w_t\,10^{-4}$ to the allocated count before division by $w_t$.
+The baseline methods do not depend on $\alpha$.}
+{As strength increases from 1 to 10, median error changes from 0.282 to
+0.277 and coverage increases from 92.8\% to 95.3\%.}
+\panel{3}{Intensity-dependent dropout.}{For $z_m=\log(1+Y_m)$, class $m$
+is set to zero with probability $d/[1+\exp\{2(z_m-\mathrm{median}(z))\}]$.
+The horizontal axis gives the parameter $d$. Realized missingness depends
+on intensity.}
+{As the dropout parameter increases from 0 to 0.30, median $\pi$-ProQuant error rises
+from 0.240 to 0.469 and coverage declines from 99.1\% to 81.7\%.}
+
+\newpage
+\section*{\sffamily Sensitivity to isoform number and sampling depth}
+\panel{4}{Number of isoforms.}{One all-zero record was skipped for two isoforms. The four pools contained 100, 100, 67
+and 3 genes, respectively. Gene identity and peptide structure vary across
+pools. The eight-isoform estimate is exploratory.}
+{Median $\pi$-ProQuant errors for two, three, five and eight isoforms are 0.263,
+0.407, 1.207 and 1.757.}
+
+\panel{5}{Sampling depth.}{The total number of multinomial draws varies
+from 250 to 16,000 before log-normal noise, dropout and conversion to counts.
+Each setting uses the same mixed gene pool.}
+{Median $\pi$-ProQuant error decreases from 0.421 to 0.203, with the largest decrease
+between 250 and 1,000 draws. Coverage increases from 91.0\% to 94.4\%.}
+
+\section*{\sffamily Data provenance and reproducibility}
+\textbf{Simulation.} We used revision \texttt{9c1c013} of \texttt{github.com/shizhe-shang/Pi-ProQuant}.
+\par The scripts \texttt{build\_peptide\_map.py} and \texttt{run\_v2\_sweep.py}
+are in the repository's \texttt{scripts} directory.
+The digest retains peptides of 7--35 residues with up to one missed cleavage.
+The analysis samples four abundance scenarios and uses the second condition
+as truth. Genes with no positive intensities are skipped. The released
+implementation computes error only for positive pairs. The eligible
+isoforms may therefore differ across estimators. 
+
+\textbf{Numerical checks.} The reference test and the additional tangent
+and optimizer checks used NumPy 2.5.5 and PyTorch 2.16.0. The input FASTA
+SHA-256 digest is\\
+{\small\texttt{d0100c8da86ebcb4d0d05417c34c14d835f87ea87bdf1eaf18003af366ef9b33}.}
+
+\textbf{Single-sample HYE.} Figure 3a uses each method's positive pairs
+(MAE 0.48 for EM). Table 2 requires positive truth and estimates from both
+methods (0.47). The original matched rows are needed to quantify the
+effect of filtering.
+
+\textbf{Archived results.} In \texttt{benchmarks/summaries/bottomup\_20261221},
+\texttt{hye\_fig6b.tsv} and \texttt{isobayes\_coverage.tsv} support Notes S2
+and S3. Note S5 uses \texttt{ups1\_control.tsv}, \texttt{gene\_comparison.tsv}
+and \texttt{singleton\_comparison.tsv}. C2C12 differences and the six-method
+calibration results come from the original manuscript. The new simulations
+are independent of these summaries.
+
+\textbf{AI assistance and figure sources.} OpenAI Codex assisted with editing,
+restructuring the Introduction, preparing these notes, typesetting, inspecting
+scripts, running simulations and numerical checks, and writing plotting code.
+Figure 1 retains the original workflow. Parts of Figures 2--4 and 6 use
+digitized coordinates. Differences in Figures 4a,b are approximate because
+both methods' values were digitized. Figures 4d and 6a retain the original
+scatter layers. Figure 5 uses tabulated summaries and Figure 6b uses reviewed
+HYE counts. Figures S1--S5 show 20 simulation seeds per setting.
+Redrawing historical data does not independently replicate the experiments.
+\end{document}

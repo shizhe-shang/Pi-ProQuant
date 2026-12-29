@@ -1,0 +1,5 @@
+setting	mae	coverage
+π-ProQuant	0.479	0.925
+IsoBayes	2.213	0.119
++ PEP	2.221	0.132
++ PEP + TPM	0.645	0.297

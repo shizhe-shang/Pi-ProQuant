@@ -1,0 +1,662 @@
+%%
+%% Copyright 2026 Oxford University Press
+%%
+%% This file is part of the 'oup-authoring-template Bundle'.
+%% ---------------------------------------------
+%%
+%% It may be distributed under the conditions of the LaTeX Project Public
+%% License, either version 1.3 of this license or (at your option) any
+%% later version.  The latest version of this license is in
+%%    https://www.latex-project.org/lppl.txt
+%% and version 1.2 or later is part of all distributions of LaTeX
+%% version 1999/12/01 or later.
+%%
+%% The list of all files belonging to the 'oup-authoring-template Bundle' is
+%% given in the file `manifest.txt'.
+%%
+%% Template article for Oxford University Press's document class `oup-authoring-template'
+%% with bibliographic references
+%%
+
+\documentclass[namedate,webpdf,contemporary,large]{oup-authoring-template}%
+% The web PDF already has the trimmed page size. XeTeX cannot read PS pdfmarks.
+\makeatletter
+\ifdefined\XeTeXversion
+  \if@weblink
+    \let\shipout@PageObjects\@empty
+    \let\rest@dvi@pages\@empty
+  \fi
+\fi
+\makeatother
+\newcommand{\societylogo}{}
+\newcommand{\figurealt}[1]{\par\smallskip\begingroup
+  \raggedright\noindent\fontsize{7.5bp}{9bp}\selectfont
+  \textbf{Alt text:} #1\par\endgroup}
+\renewcommand{\bibfont}{\fontsize{7.5bp}{8.4bp}\selectfont}
+\setcitestyle{authoryear,round,semicolon,aysep={ }}
+\input{submission-details.tex}
+\begin{document}
+\setlength{\floatsep}{7pt plus 2pt minus 2pt}
+\setlength{\intextsep}{7pt plus 2pt minus 2pt}
+\pagestyle{plain}
+\makeatletter
+\let\ps@opening\ps@plain
+\makeatother
+\raggedbottom
+\linespread{0.94}\selectfont
+\setlength{\abovedisplayskip}{4pt plus 1pt}
+\setlength{\belowdisplayskip}{4pt plus 1pt}
+\setlength{\emergencystretch}{1.5em}
+\setlength{\dbltextfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{6pt plus 2pt minus 2pt}
+\renewcommand{\dbltopfraction}{.82}
+\renewcommand{\textfraction}{.12}
+\setcounter{dbltopnumber}{2}
+\urlstyle{same}
+\journaltitle{Bioinformatics}
+\copyrightyear{}
+\pubyear{}
+\access{}
+\appnotes{Original Paper}
+\firstpage{1}
+\subtitle{Proteomics}
+\title[$\pi$-ProQuant]{$\pi$-ProQuant: assessing identifiability and estimating protein isoform proportions from shared peptides}
+\author[1]{S. Shang}
+\address[1]{\orgdiv{School of Computer Science and Engineering}, \orgname{Beihang University}, \orgaddress{\street{37 Xueyuan Road}, \postcode{100191}, \state{Beijing}, \country{China}}}
+
+\abstract{%
+\textbf{Motivation:} Shared peptides can make different mixtures of protein isoforms indistinguishable. We asked when bottom-up proteomics data support isoform-level quantification.\\
+\textbf{Results:} $\pi$-ProQuant tests whether peptide mappings identify isoform proportions and estimates these proportions with confidence intervals. In a semi-synthetic benchmark, 123 of 139 genes passed. Across all 139 genes, median per-gene log$_2$ mean absolute error was 29\% lower than with unique peptides alone. Across ten held-out digests, $\pi$-ProQuant better discriminated isoforms with unique peptide evidence (median AUC 0.796 versus 0.650 for IsoBayes). IsoBayes estimates were closer to the held-out proportions.\\
+\textbf{Availability and Implementation:} Python code and reproduction instructions are available under the MIT license at \url{https://github.com/shizhe-shang/Pi-ProQuant}.\ifx\ArchiveLink\empty\else\ Archive and test data: \ArchiveLink.\fi\\
+\ifx\ContactEmail\empty\else\textbf{Contact:} \ContactEmail\\\fi
+\textbf{Supplementary Information:} Supplementary Notes S1--S5 and Figures S1--S5 accompany this article.}
+
+\keywords{protein isoforms; shared peptides; identifiability; bottom-up proteomics; uncertainty quantification}
+
+\maketitle
+\thispagestyle{plain}
+
+\section{Introduction}
+
+Alternative splicing varies across human tissues \citep{wang2008alternative}
+and contributes to protein diversity \citep{smith2013proteoform}.
+In hepatocellular carcinoma (HCC), long-read RNA sequencing has
+identified tumour-associated splice variants \citep{chen2019longread}.
+Determining which variants are detectable as proteins is harder because
+tryptic digestion can leave splice junctions poorly sampled
+\citep{wang2018detection}.
+
+In bottom-up mass spectrometry, proteins are digested and the resulting
+peptides are identified and quantified \citep{aebersold2016mass}.
+A peptide unique to one isoform provides direct evidence for that isoform.
+Many peptides, however, occur in several isoforms of the same gene
+\citep{nesvizhskii2005interpretation}. Consider a gene with
+three isoforms. A peptide unique to the first isoform may distinguish it
+from the other two. If the latter always occur together in the observed
+peptide mappings, their individual contributions remain unresolved.
+The ability to estimate all three proportions therefore depends on the
+joint pattern of peptide sharing.
+
+Several methods use probabilistic models to infer which proteins are
+present \citep{nesvizhskii2003statistical,serang2010efficient,pfeuffer2020epifany}.
+PIA ranks candidate proteins using peptide scores \citep{uszkoreit2015pia}.
+Protein quantification must also account for missing peptide intensities
+\citep{karpievitch2009statistical}. Restricting analysis to unique peptides
+discards the signal from shared peptides.
+SEPepQuant groups peptides that map to the same set of proteins and
+quantifies these groups \citep{dou2023sepepquant}. IsoBayes estimates
+the probability that each isoform is present and provides posterior
+distributions for its abundance. It accounts for uncertainty in peptide
+identification and can incorporate transcript abundances as prior
+information \citep{bollon2025isobayes}.
+
+A related problem arises in RNA sequencing, where a read can map to
+several transcripts \citep{li2011rsem,bray2016near,patro2017salmon}.
+In proteomics, the peptides available for inference depend on digestion
+and detection \citep{giansanti2016six}. For a given set of observed peptides, we therefore ask
+two questions. Can different isoform proportions produce the same
+expected peptide intensities? When the proportions are identifiable,
+how precisely can we estimate them?
+
+We developed $\pi$-ProQuant to address these questions
+(Figure~\ref{fig:workflow}). For each gene, we assess whether the observed
+peptide classes distinguish its isoforms. We then estimate relative
+abundances by expectation--maximization (EM) and use Fisher information
+to construct confidence intervals. We evaluate estimation error and
+coverage on simulated and semi-synthetic data. Using samples digested
+with multiple proteases, we further assess how well estimates obtained
+with one set of enzymes agree with evidence from a held-out enzyme.
+
+\begin{figure*}[!tbp]
+\centerline{\includegraphics[width=0.88\textwidth]{manuscript_figures/fig1_workflow.jpg}}
+\caption{$\pi$-ProQuant workflow. For each gene and sample, equivalence classes define the aggregation matrix $A$ and observability weights $w_t$. The rank test determines whether fitted proportions can be interpreted individually. The inequality $\sigma_{\min}\leq10^{-10}$ denotes failure.}\label{fig:workflow}
+\figurealt{Peptide intensities and isoform sequences feed a gene-level identifiability test. Genes that fail the test retain gene totals only.}
+\end{figure*}
+\begin{methods}
+\section{System and methods}
+
+\subsection{Observation model}
+Consider one gene with $T$ candidate isoforms and relative abundances
+$\boldsymbol\theta = (\theta_1,\dots,\theta_T)^{\top}$ on the probability simplex
+($\theta_t \ge 0$, $\sum_t \theta_t = 1$). Each isoform $t$ carries an observability
+weight $w_t$, the number of peptides it can contribute after in-silico digestion
+(trypsin, 0--1 missed cleavages, length 7--35). With
+$W = \mathrm{diag}(w_1,\dots,w_T)$, define the length-normalized map
+\begin{equation}
+\boldsymbol\varphi(\boldsymbol\theta) = \frac{W\,\boldsymbol\theta}{\mathbf{1}^{\top} W \,\boldsymbol\theta}.
+\end{equation}
+Peptides mapping to the same isoform set form one of $M$ equivalence classes,
+summarized by a non-negative $M \times T$ aggregation matrix $A$, where
+$A[m,t]$ is the number of class-$m$ peptides of isoform $t$ normalized by $w_t$.
+Shared-peptide classes carry multiple non-zero entries and provide the allocation
+information. The observation map is
+\begin{equation}
+\mathbf{p}(\boldsymbol\theta) = A\,\boldsymbol\varphi(\boldsymbol\theta), \quad
+\boldsymbol\mu(\boldsymbol\theta) = N\, A\,\boldsymbol\varphi(\boldsymbol\theta),
+\end{equation}
+where $\mathbf{p}$ is the class-probability vector (Multinomial model) and
+$\boldsymbol\mu$ the mean vector (Poisson/NB/Normal models), with
+$N = \sum_m Y_m$. The rank criterion below depends on the common mean map. Continuous intensities are converted to
+counts as $Y_m = \mathrm{round}(I_m / s)$ with $s \approx 1/100$ of the
+within-gene median positive intensity. We varied $s$ over a tenfold range (Section~\ref{sec:robustness}).
+
+\subsection{Datasets, benchmarks, and competing methods}
+\textbf{Semi-synthetic data.} We matched human peptides from the DIA-Umpire
+summary of the human, yeast and \emph{E.~coli} (HYE) mixture
+\citep{navarro2016multicenter} to an in silico tryptic digest of the human
+UniProt database, including canonical sequences and their isoforms.
+The six-replicate mean MS1 intensities covered 7,298 peptides from 1,648 genes.
+We retained 139 genes (312 isoforms) with two to five isoforms and at least
+one unique and one shared peptide. We generated intensities with expected
+values proportional to $p_m(\boldsymbol\theta)$, scaled by the gene total,
+with log-normal noise (coefficient of variation 0.15) and intensity-dependent dropout (maximum probability 0.10, seed 20260812). For differential analysis, we used
+136 genes, four runs per condition and assigned effect sizes of 0, 0.10,
+0.25 and 0.50. A separate control comprised 764 genes with only shared peptides.
+
+\textbf{Simulations.} The original calibration benchmark comprised 200
+genes (474 isoforms) under four abundance scenarios (seed 42).
+For sensitivity analyses, we drew a separate panel of 100 genes from
+reviewed human UniProt sequences (release 2026\_04), requiring a shared
+peptide and at least one unique peptide per isoform. We varied the intensity
+divisor, pseudocount strength, intensity-dependent dropout and sampling
+depth individually. To assess isoform count, we sampled separate gene
+pools for each count. Each setting used 20 noise seeds.
+
+\textbf{Experimental data.} We analysed the IsoBayes Jurkat chymotrypsin
+subset (91 genes) with kallisto estimates from Jurkat RNA-seq
+\citep{sheynkman2013discovery,bray2016near,bollon2025isobayes}.
+The multi-protease datasets comprised Jurkat (six enzymes, 2,573 genes)
+\citep{miller2019improved} and WTC-11 (four enzymes, 5,014 genes,
+approximately 31,000 PacBio-derived isoforms) \citep{bollon2025isobayes}.
+We used SEPepQuant HCC test data \citep{dou2023sepepquant} for label-free
+(677 genes) and tandem mass tag (TMT, 1,529 genes) analyses. The TMT
+cohort was described by \citet{gao2019integrated}. The C2C12 spike-in
+(PXD012986, five states) provided a protein-level control.
+
+\textbf{Leave-one-protease-out validation.} \citet{bollon2025isobayes}
+fitted one digest and validated against the others. We reversed this split,
+fitting both methods to all but one digest and validating on the omitted
+digest. We compared matched isoforms. Presence evaluation required unique
+peptide evidence for at least one isoform per gene, and quantitative
+evaluation required it for at least two. We normalized held-out unique
+intensities within genes. Absence of such evidence does not establish
+biological absence.
+
+\textbf{Comparators.} We used IsoBayes (Bioconductor versions 1.8.0 and
+1.10.1) and SEPepQuant. Comparisons used matched peptide data. IsoBayes inputs varied by prior and error model. The analysis record documents changes to parallel sampling and
+\texttt{aggregate\_sim\_pep} (Supplementary Note S3).
+
+\subsection{Evaluation metrics}
+We report medians of per-gene log$_2$ mean absolute error (MAE) and root
+mean squared error (RMSE) over positive estimate--reference pairs.
+We assessed confidence interval (CI) coverage at 90\% and 95\%.
+We measured discrimination by the area under the receiver operating characteristic curve (AUC).
+For precision and recall, we called isoforms present at
+$\hat\theta\geq0.05$ for $\pi$-ProQuant or posterior probability
+$>0.5$ for IsoBayes. For differences
+between conditions, we evaluated coverage of $\Delta\theta$, the false-positive
+rate (FPR) under the null and the true-positive rate by effect size.
+We compared methods using correlations, median absolute log$_2$ differences
+and interval overlap. We assessed agreement with SEPepQuant using Pearson
+correlations of log$_2$ gene totals and per-channel TMT ratios.
+
+\section{Algorithm}
+\subsection{Likelihood-based allocation by EM}
+We fit a multinomial model by EM, treating the allocation of shared
+peptides to isoforms as latent. We regularize the updates with
+weighted pseudocounts ($\alpha=2$ in the benchmark).
+
+\subsection{Structural and practical identifiability}
+Let $B$ be an orthonormal basis of the tangent space
+$\{v : \mathbf{1}^{\top} v = 0\}$. The restricted Jacobian at
+$\boldsymbol\theta^{*}$ is
+\begin{equation}
+\begin{aligned}
+J_{\tan}(\boldsymbol\theta^{*}) &= A\,J_\varphi(\boldsymbol\theta^{*})\,B,\\
+J_\varphi(\boldsymbol\theta) &=
+\frac{s(\boldsymbol\theta) W-W\boldsymbol\theta\,\mathbf{1}^{\top}W}
+     {s(\boldsymbol\theta)^2},\\
+s(\boldsymbol\theta)&=\mathbf{1}^{\top}W\boldsymbol\theta .
+\end{aligned}
+\end{equation}
+\textbf{Proposition (local structural identifiability).}
+For positive weights and an interior composition, $\boldsymbol\theta$ is locally structurally identifiable if and only if
+$\mathrm{rank}(J_{\tan}) = T - 1$. When all $w_t > 0$, $J_\varphi$ is injective
+on the tangent space, so degeneracy arises from information compression in $A$
+(proof in Supplementary Note S1). The numerical test requires $T-1$ singular values above $10^{-10}$.
+We retained flagged genes in the 139-gene benchmark but do not interpret
+their individual proportions (Supplementary Note S1).
+Practical identifiability uses the restricted Fisher information
+$F_{\tan} = B^{\top} F(\boldsymbol\theta) B$,
+\begin{equation}
+\begin{aligned}
+F(\boldsymbol\theta)&=N\,J_p(\boldsymbol\theta)^\top D\,J_p(\boldsymbol\theta),\\
+D&=\mathrm{diag}\!\left(1/p_1(\boldsymbol\theta),\ldots,1/p_M(\boldsymbol\theta)\right),\\
+J_p&=A J_\varphi ,
+\end{aligned}
+\end{equation}
+summarized by its spectrum; genes with $\lambda_{\min}/N < 10^{-3}$ are flagged
+\emph{weakly practically identifiable}.
+
+\subsection{Uncertainty quantification and differential analysis}\label{sec:intervals}
+We estimate the covariance of the isoform proportions as
+$\hat\Sigma_\theta=B\hat F_{\tan}^{-1}B^\top$, using the pseudoinverse
+when necessary. For isoform $t$, let
+$\mathrm{SE}_t=\sqrt{[\hat\Sigma_\theta]_{tt}}$. We use a Wald interval
+with a Pearson overdispersion estimate $\hat\phi$ and a Student's $t$
+critical value,
+\begin{equation}
+\hat\theta_t \pm t_{1-\gamma/2,\nu}\,\mathrm{SE}_t\sqrt{\hat\phi},
+\qquad \nu=\max(M-T,1).
+\end{equation}
+We truncate the limits to $[0,1]$. We compared six interval procedures
+(Section~\ref{sec:calibration}, Supplementary Note S2) and used the delta
+method for differentiable functions of $\boldsymbol\theta$.
+
+MSstats supports differential protein analysis \citep{choi2014msstats}.
+Here we averaged run-specific isoform proportions within each condition.
+For each isoform, we took the larger of the across-run standard deviation
+and the mean within-run standard error, then divided it by the square root
+of the number of runs. We combined the two condition-specific standard
+errors in quadrature and used a $t$ critical value with six degrees of
+freedom for four runs per condition.
+
+\section{Implementation}
+$\pi$-ProQuant is implemented in Python using NumPy and SciPy. It accepts
+generic peptide matrices and input from MaxQuant, FragPipe and DIA-Umpire.
+In a three-isoform reference example, the EM and PyTorch multinomial
+fits differed by approximately $1.25\times10^{-6}$ in absolute proportion.
+We also checked the restricted Jacobian by finite differences
+(Supplementary Note S4).
+
+\end{methods}
+
+\section{Results}
+
+\subsection{Structural identifiability in HYE}
+Of the 139 HYE genes with both unique and shared peptides, 123 (88.5\%)
+were structurally identifiable. For the remaining 16 genes, the unique
+peptides distinguished only a subset of the isoforms. Conversely, 0.9\%
+of the 764 genes with exclusively shared peptides were identifiable
+(Figure~\ref{fig:ident}). Thus, the presence of a unique peptide alone
+did not determine whether all isoform proportions could be estimated.
+
+\begin{figure*}[!tbp]
+\centering
+\includegraphics[width=\linewidth]{manuscript_figures/publication/Fig2.pdf}
+\caption{Structural identifiability in HYE. (a) The dashed line marks $\sigma_{\min}(J_{\tan})=10^{-10}$. The inset expands the distribution for the 123 genes above the threshold. (b) Identifiable (teal) and unresolved (grey) fractions among genes with unique and shared peptides and those with shared peptides only.}\label{fig:ident}
+\figurealt{The rank test identifies 88.5\% of HYE genes and 0.9\% of genes with shared peptides only.}
+\end{figure*}
+
+\subsection{Accuracy on semi-synthetic data}
+Across 139 HYE genes, the median log$_2$ MAE was 0.48 for EM and 0.68 for
+both unique-only and proportional allocation, a 29\% reduction
+(Figure~\ref{fig:accuracy}a). The corresponding median root mean squared
+errors were 0.55 and 0.70. EM yielded the smallest error for 51.1\% of
+genes and each baseline for 2.2\%. Ties (44.6\%) occurred predominantly
+among genes with two isoforms. Across multiple runs, the difference
+narrowed to 0.48 for EM and 0.51 for unique-only allocation. In simulations,
+median MAE was 0.27 for EM, 0.68 for unique-only allocation and 0.52 for
+proportional allocation.
+
+\begin{figure*}[!tbp]
+\centering
+\includegraphics[width=\linewidth]{manuscript_figures/publication/Fig3.pdf}
+\caption{Accuracy and interval coverage in HYE. (a) Points and spans show medians and interquartile ranges of per-gene log$_2$ MAE across 139 genes. (b,c) Dots show multi-run median MAE and coverage. The last two rows add peptide posterior error probabilities (PEP) to IsoBayes and then a truth-derived transcript prior (TPM). The dashed line marks 95\% coverage.}\label{fig:accuracy}
+\figurealt{Median error is 0.48 for EM and 0.68 for each baseline. Multi-run coverage is 92.5\% for $\pi$-ProQuant and at most 29.7\% for IsoBayes.}
+\end{figure*}
+
+\subsection{Calibrated uncertainty}\label{sec:calibration}
+For nominal 90\% intervals, the adjusted Wald procedure yielded mean
+per-gene coverage of 94.9\% on HYE and 90.7\% in simulations
+(Table~\ref{tab:coverage}). For nominal 95\% intervals, pooled coverage
+was 96.0\% on single-sample HYE and 92.5\% across multiple runs.
+
+Coverage depended on how we accounted for allocation uncertainty and
+overdispersion (Supplementary Note S2). The unadjusted Dirichlet procedure
+achieved 16\% coverage before moment matching. In simulations, the median
+Pearson dispersion estimate was 2.29. In HYE, 9.3\% of isoforms were
+affected by loss of low-abundance signal under intensity-dependent dropout.
+Parametric bootstrap intervals ($B=200$) covered 78--79\% of reference
+values and took approximately 240~s per dataset. The analytic procedure
+took less than 1~ms per gene.
+
+\begin{table}[!htbp]
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.04}
+\processtable{Empirical coverage of candidate interval methods (nominal 90\%).\label{tab:coverage}}
+{\begin{tabular*}{\dimexpr\linewidth-12pt\relax}{@{\extracolsep{\fill}}lcc@{}}
+\toprule
+Method & HYE & Simulation \\\midrule
+\textbf{Wald + overdisp. + t (default)} & \textbf{0.949} & \textbf{0.907} \\
+log Delta + overdisp. + t & 0.970 & 0.949 \\
+logit Delta + overdisp. + t & 0.988 & 0.991 \\
+parametric bootstrap ($B{=}200$) & 0.787 & 0.781 \\
+beta/Dirichlet (moment-matched) & 0.516 & 0.655 \\
+bc-logit bootstrap (deprecated) & 0.689 & 0.794 \\
+\botrule
+\end{tabular*}}{}
+\end{table}
+
+\subsection{HYE benchmarks with and without transcript priors}
+For the single-sample comparison we required positive truth and positive
+estimates from both methods. Median MAE was 0.47 for $\pi$-ProQuant
+and 2.24 for IsoBayes. The corresponding 95\% intervals covered 96\% and
+11\% of the simulated values (Table~\ref{tab:hye}). For SEPepQuant, we
+aggregated 273 peptide groups to gene totals, which correlated with the
+simulated totals ($r=0.96$).
+
+We next examined whether peptide identification uncertainty and transcript
+information explained the difference on multi-run HYE. We supplied IsoBayes
+with peptide posterior error probabilities (PEPs) and, in a separate
+analysis, added a transcripts-per-million (TPM) prior derived from the
+simulated proportions. With this prior, median MAE decreased from 2.221
+to 0.645 and coverage increased from 13.2\% to 29.7\%. For $\pi$-ProQuant
+without transcript information, median MAE was 0.479 and coverage was
+92.5\% (Table~\ref{tab:fair}, Figure~\ref{fig:accuracy}b,c).
+
+\begin{table}[!htbp]
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.04}
+\processtable{HYE semi-synthetic benchmark, single-sample setting (139 genes).\label{tab:hye}}
+{\begin{tabular*}{\dimexpr\linewidth-12pt\relax}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+Metric & $\pi$-ProQuant & IsoBayes & SEPepQuant \\\midrule
+Median log$_2$ MAE & \textbf{0.47} & 2.24 & --- \\
+Median log$_2$ RMSE & \textbf{0.55} & 2.77 & --- \\
+Pooled 95\% coverage & \textbf{0.96} & 0.11 & --- \\
+Gene-total $r$ (log$_2$) & 1.00 & --- & 0.96 \\
+Runtime & 1.6 s & 5.9 s & $<$1 s \\
+\botrule
+\end{tabular*}}{}
+\end{table}
+
+\begin{table}[!htbp]
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.04}
+\processtable{Multi-run HYE median MAE and 95\% coverage. The TPM prior uses simulated proportions.\label{tab:fair}}
+{\begin{tabular*}{\dimexpr\linewidth-12pt\relax}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+Setting & MAE & Coverage & Time \\\midrule
+\textbf{$\pi$-ProQuant (no TPM)} & \textbf{0.479} & \textbf{0.925} & 2.7 s \\
+IsoBayes base & 2.213 & 0.119 & 6.1 s \\
+IsoBayes + PEP layer & 2.221 & 0.132 & 6.6 s \\
+IsoBayes + PEP + TPM & 0.645 & 0.297 & 6.2 s \\
+\botrule
+\end{tabular*}}{}
+\end{table}
+
+\subsection{Leave-one-protease-out validation}\label{sec:loo}
+We first assessed how well estimated proportions from $\pi$-ProQuant and
+posterior presence probabilities from IsoBayes discriminated isoforms
+detected in the held-out digest. Median AUC was 0.796 and 0.650,
+respectively (Table~\ref{tab:loo}, Figure~\ref{fig:loo}a). $\pi$-ProQuant
+had higher AUC in all six Jurkat comparisons and two of four WTC-11
+comparisons. Median precision was higher for $\pi$-ProQuant (0.666 versus
+0.623), whereas recall was higher for IsoBayes (0.995 versus 0.957).
+
+The ranking changed when we compared relative abundances. IsoBayes
+estimates were closer to the held-out unique-peptide reference
+(median MAE 0.82 versus 1.18). Intervals from $\pi$-ProQuant contained
+the reference more often (69\% versus 33\%). Both rates fell below 95\%
+(Figure~\ref{fig:loo}b--d). These rates measure agreement with an estimated
+reference, which itself varies with the peptides detected in each digest.
+
+\begin{figure*}[!tbp]
+\centering
+\includegraphics[width=\linewidth]{manuscript_figures/publication/Fig4.pdf}
+\caption{Leave-one-protease-out validation. Positive bars favour $\pi$-ProQuant. (a) AUC for $\pi$-ProQuant minus IsoBayes AUC. (b) Median log$_2$ MAE for IsoBayes minus that for $\pi$-ProQuant. Differences are approximate (digitized values). Shading marks WTC-11. (c) Reference coverage (dashed line, 95\%). (d) Estimated versus held-out proportions. The diagonal marks equality.}\label{fig:loo}
+\figurealt{$\pi$-ProQuant has higher presence AUC in eight of ten comparisons. IsoBayes has lower median error against the held-out reference. Both methods fall below nominal coverage.}
+\end{figure*}
+
+\begin{table}[!htbp]
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.04}
+\processtable{Leave-one-protease-out validation (medians over 10 held-out combinations).\label{tab:loo}}
+{\begin{tabular*}{\dimexpr\linewidth-12pt\relax}{@{\extracolsep{\fill}}lcc@{}}
+\toprule
+Readout & $\pi$-ProQuant & IsoBayes \\\midrule
+Presence AUC & \textbf{0.796} (higher in 8/10) & 0.650 \\
+Presence precision & \textbf{0.666} & 0.623 \\
+Presence recall & 0.957 & 0.995 \\
+Quantitative MAE vs $\theta_{\mathrm{ref}}$ & 1.18 & \textbf{0.82}$^{\mathrm{a}}$ \\
+95\% interval coverage of $\theta_{\mathrm{ref}}$ & \textbf{0.69} & 0.33 \\
+\botrule
+\end{tabular*}}{}
+\par\noindent\hspace*{6pt}{\fontsize{7bp}{9bp}\selectfont $^{\mathrm{a}}$$\theta_{\mathrm{ref}}$ is estimated from unique peptides in the held-out digest.\par}
+\end{table}
+
+\subsection{Cross-method concordance}
+Across the five experimental datasets, Spearman correlations between
+within-gene proportions from $\pi$-ProQuant and IsoBayes ranged from 0.63
+to 0.80. Interval overlap ranged from 0.71 to 0.81 where available
+(Table~\ref{tab:concordance}, Figure~\ref{fig:concordance}). In the Jurkat
+subset, correlations with kallisto transcript abundances were 0.542 for
+$\pi$-ProQuant and 0.691 for IsoBayes without a transcript prior.
+The correlation increased to 0.827 when IsoBayes used the same transcript
+measurements as prior information.
+
+IsoBayes assigned high median presence probabilities to isoforms in both
+identifiable and unidentifiable genes (1.000 and 0.958, respectively).
+Estimates differed primarily for isoforms with low relative abundance.
+At the gene level, Pearson correlations with SEPepQuant ranged from 0.90
+to 0.96, including a pooled correlation of 0.935 across 30 TMT channels.
+In the HCC label-free data, 8.6\% of structurally equivalent peptide groups
+contained peptides shared across genes (SEPepQuant class C5).
+
+\begin{figure*}[!tbp]
+\centering
+\includegraphics[width=\linewidth]{manuscript_figures/publication/Fig5.pdf}
+\caption{Agreement across five datasets. Parentheses give gene counts. (a,b) Spearman correlation of isoform proportions and 95\% interval overlap for $\pi$-ProQuant and IsoBayes. (c) Pearson correlation of log$_2$ gene totals for $\pi$-ProQuant and SEPepQuant. Dots share a 0.6--1.0 scale. NA indicates an unavailable comparison.}\label{fig:concordance}
+\figurealt{Correlations of isoform proportions range from 0.63 to 0.80. Gene-total correlations range from 0.899 to 0.959 across the four available comparisons.}
+\end{figure*}
+
+\begin{table*}[!tbp]
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.04}
+\processtable{Cross-method concordance on real datasets. PQ = $\pi$-ProQuant, IB = IsoBayes, SQ = SEPepQuant.\label{tab:concordance}}
+{\begin{tabular*}{\dimexpr\linewidth-12pt\relax}{@{\extracolsep{\fill}}lccccc@{}}
+\toprule
+Dataset & Genes & Spearman (PQ, IB) & CI overlap & Gene-total r (SQ) & Time (PQ / IB / SQ) \\\midrule
+Jurkat subset & 91 & 0.80 & 0.81 & --- & 0.3 s / 20.4 s / --- \\
+HCC label-free & 677 & 0.68 & 0.73 & 0.899 & 5.1 s / 10.3 s / 3.7 h \\
+Jurkat full (6 enzymes) & 2,573 & 0.63 & 0.71 & 0.959 & 18.2 s / 73.1 s / 7 min \\
+WTC-11 full (4 enzymes) & 5,014 & 0.70 & 0.75 & 0.954 & 34.2 s / 173.9 s / 38 min \\
+HCC TMT (3 plex) & 1,529 & 0.66 & --- & 0.935$^{\mathrm{a}}$ & 19.1 s / 16.6 s / 22 min \\
+\botrule
+\end{tabular*}}{}
+\par\noindent\hspace*{6pt}{\fontsize{7bp}{9bp}\selectfont $^{\mathrm{a}}$Pooled over 30 channels; per-channel median 0.917.\par}
+\end{table*}
+
+\subsection{Identifiability in HCC proteomics}
+In the HCC label-free dataset, 427 of the 677 included genes had multiple
+isoforms and passed the identifiability test. We examined CD44 because
+CD44v8--10 transcripts have been reported in HCC \citep{chen2019longread}. Only four observed peptides
+mapped to 26 candidate CD44 isoforms. The smallest singular value was
+$5.2\times10^{-16}$, below the threshold of $10^{-10}$. We therefore
+excluded CD44 from isoform-level interpretation. IsoBayes provided posterior
+estimates for all 26 isoforms. For example, the estimate for NP\_000601.3
+was 0.038, with a 95\% credible interval of $[3.1\times10^{-5},0.107]$.
+
+For NOTCH2, $\pi$-ProQuant estimated proportions of 0.737 and 0.263
+(95\% CIs 0.735--0.739 and 0.261--0.265), with the same ordering as
+IsoBayes. For CDH1, $\pi$-ProQuant assigned nearly all the signal to the
+canonical isoform (1.000, 95\% CI 0.999--1.000). IsoBayes assigned 8.3\%
+to three minor isoforms. Resolving this discrepancy and those for THBS1
+and LASP1 would require independent isoform-specific evidence.
+
+\subsection{Differential analysis of isoform proportions}\label{sec:diff}
+With four runs per condition, nominal 95\% intervals for $\Delta\theta$
+had 93\% coverage. At zero effect, one of 81 isoforms (1.23\%) and one
+of 35 genes (2.86\%) were called. Isoform-level sensitivity was 3/70
+(4.3\%), 19/66 (28.8\%) and 46/66 (69.7\%) at assigned effects of
+0.10, 0.25 and 0.50, respectively (Figure~\ref{fig:diff}a,b).
+For assigned effects of at least 0.25, sensitivity was 65/132 at the
+isoform level and 33/66 at the gene level (Supplementary Note S2).
+
+\subsection{Robustness to modeling choices}\label{sec:robustness}
+Median log$_2$ MAE ranged from 0.277 to 0.289 across intensity divisors
+and pseudocount strengths (Supplementary Figures S1 and S2). Raising the
+dropout parameter from 0 to 0.30 increased error from 0.240 to 0.469
+and reduced coverage from 99.1\% to 81.7\% (Supplementary Figure S3).
+Median error was 0.263 for two isoforms and 1.207 for five. These pools
+differed in gene composition. Only three genes had eight isoforms
+(Supplementary Figure S4). Increasing simulated depth from 250 to
+16,000 draws reduced error from 0.421 to 0.203 (Supplementary Figure S5).
+
+\begin{figure*}[!tbp]
+\centering
+\includegraphics[width=\linewidth,trim=0 5bp 0 3bp,clip]{manuscript_figures/publication/Fig6.pdf}
+\caption{Differential analysis and runtime. (a) Estimated versus true $\Delta\theta$ in HYE. (b) False-positive rates at zero (shaded) and sensitivity at nonzero effects. Bars show exact 95\% binomial intervals with four runs per condition. Isoforms within genes may be dependent. (c,d) HCC label-free runtime by gene count and on matched inputs (log scale in d).}\label{fig:diff}
+\figurealt{Both detection rates reach 69.7\% at an effect of 0.50. Matched runtimes are 5.1 s for $\pi$-ProQuant, 10.3 s for IsoBayes and 3.7 h for SEPepQuant.}
+\end{figure*}
+
+\subsection{Computational efficiency}
+$\pi$-ProQuant quantified the whole HCC label-free proteome without gene filtering
+(38,165 peptides, 7,950 genes) in \textbf{43.2 s with 0.37 GB peak memory} on one
+CPU core, scaling linearly at $\sim$5.3 ms per gene (Figure~\ref{fig:diff}c). $\pi$-ProQuant ran faster than IsoBayes on four of the five matched inputs
+(Table~\ref{tab:concordance}). On HCC TMT, IsoBayes took 16.6~s and $\pi$-ProQuant
+took 19.1~s. On matched HCC label-free input, SEPepQuant took 3.7~h and
+$\pi$-ProQuant took 5.1~s (Figure~\ref{fig:diff}d). In the PXD012986 protein-level control, the median difference in log$_2$
+fold changes across states was 0.000 and the median absolute difference
+was 0.118 (Supplementary Note S5).
+
+\section{Discussion}
+
+Four peptides supported CD44 detection in HCC but could not resolve its
+26 candidate isoforms. A gene total captures the evidence in such cases.
+Even when the rank test succeeds, precision depends on signal strength.
+
+On HYE data with known proportions, $\pi$-ProQuant achieved lower median
+error and coverage closer to nominal than IsoBayes. In held-out digests,
+$\pi$-ProQuant better discriminated isoform presence, whereas IsoBayes
+estimated proportions closer to the unique-peptide reference. The two
+tasks can therefore favour different methods.
+
+HYE selection enriched for identifiable genes by requiring both unique
+and shared peptides. The held-out reference depends on unique-peptide
+detection and may favour length-based allocation. Cross-method agreement
+alone cannot establish accuracy. For discordant estimates such as CDH1,
+targeted measurements of isoform-specific peptides could provide an
+independent check.
+
+Analysing genes separately leaves peptides shared across genes unresolved.
+Grouping indistinguishable isoforms \citep{sarkar2020terminus} could
+preserve more information than a gene total. Long-read sequencing can
+refine the candidate set \citep{miller2022enhanced}, and transcript
+abundances can guide allocation as in IsoBayes. Reporting the peptide-only
+rank test alongside such estimates would show which distinctions the
+proteomics data support independently.
+
+\section*{Acknowledgements}
+\ifx\FundingText\empty\else\subsection*{Funding}\FundingText\par\noindent\textbf{AI assistance.}\quad\fi
+OpenAI Codex assisted with manuscript editing, restructuring the Introduction,
+checking analysis scripts, running simulations and preparing \LaTeX{} and
+plotting code. The Supplementary Information details these uses and the
+sources of the redrawn figures.
+\ifx\ConflictText\empty\else\par\noindent\textbf{Conflict of interest}\quad\ConflictText\par\fi
+
+\section*{Data availability}
+PRIDE accessions are
+\href{https://www.ebi.ac.uk/pride/archive/projects/PXD002952}{PXD002952} and
+\href{https://www.ebi.ac.uk/pride/archive/projects/PXD012986}{PXD012986}.
+IsoBayes supplies the Jurkat subset. Jurkat and WTC-11 multi-protease data are on \href{https://doi.org/10.6084/m9.figshare.24433576}{Figshare (doi:10.6084/m9.figshare.24433576)}.
+HCC data are from \href{https://github.com/bzhanglab/SEPepQuant}{SEPepQuant} and sequences from UniProt. See the \href{https://github.com/shizhe-shang/Pi-ProQuant/blob/main/docs/DATA.md}{data preparation guide}
+and \href{https://github.com/shizhe-shang/Pi-ProQuant/blob/main/docs/REPRODUCE.md}{reproduction instructions}
+for details.
+
+\begin{thebibliography}{99}
+\bibitem[Aebersold and Mann(2016)]{aebersold2016mass}
+Aebersold R, Mann M. Mass-spectrometric exploration of proteome structure and function. \href{https://doi.org/10.1038/nature19949}{\textit{Nature} 2016;\textbf{537}:347--355}.
+
+\bibitem[Bollon et al.(2025)]{bollon2025isobayes}
+Bollon J, Shortreed MR, Jeffery E \textit{et al.} {IsoBayes}: a {Bayesian} approach for single-isoform proteomics inference. \href{https://doi.org/10.1093/bioinformatics/btaf450}{\textit{Bioinformatics} 2025;\textbf{41}:btaf450}.
+
+\bibitem[Bray et al.(2016)]{bray2016near}
+Bray NL, Pimentel H, Melsted P \textit{et al.} Near-optimal probabilistic {RNA}-seq quantification. \href{https://doi.org/10.1038/nbt.3519}{\textit{Nat Biotechnol} 2016;\textbf{34}:525--527}.
+
+\bibitem[Chen et al.(2019)]{chen2019longread}
+Chen H, Gao F, He M \textit{et al.} Long-read {RNA} sequencing identifies alternative splice variants in hepatocellular carcinoma and tumor-specific isoforms. \href{https://doi.org/10.1002/hep.30500}{\textit{Hepatology} 2019;\textbf{70}:1011--1025}.
+
+\bibitem[Choi et al.(2014)]{choi2014msstats}
+Choi M, Chang CY, Clough T \textit{et al.} {MSstats}: an {R} package for statistical analysis of quantitative mass spectrometry-based proteomic experiments. \href{https://doi.org/10.1093/bioinformatics/btu305}{\textit{Bioinformatics} 2014;\textbf{30}:2524--2526}.
+
+\bibitem[Dou et al.(2023)]{dou2023sepepquant}
+Dou Y, Liu Y, Yi X \textit{et al.} {SEPepQuant} enhances the detection of possible isoform regulations in shotgun proteomics. \href{https://doi.org/10.1038/s41467-023-41558-2}{\textit{Nat Commun} 2023;\textbf{14}:5809}.
+
+\bibitem[Gao et al.(2019)]{gao2019integrated}
+Gao Q, Zhu H, Dong L \textit{et al.} Integrated proteogenomic characterization of {HBV}-related hepatocellular carcinoma. \href{https://doi.org/10.1016/j.cell.2019.08.052}{\textit{Cell} 2019;\textbf{179}:561--577.e22}.
+
+\bibitem[Giansanti et al.(2016)]{giansanti2016six}
+Giansanti P, Tsiatsiani L, Low TY \textit{et al.} Six alternative proteases for mass spectrometry-based proteomics beyond trypsin. \href{https://doi.org/10.1038/nprot.2016.057}{\textit{Nat Protoc} 2016;\textbf{11}:993--1006}.
+
+\bibitem[Karpievitch et al.(2009)]{karpievitch2009statistical}
+Karpievitch Y, Stanley J, Taverner T \textit{et al.} A statistical framework for protein quantitation in bottom-up {MS}-based proteomics. \href{https://doi.org/10.1093/bioinformatics/btp362}{\textit{Bioinformatics} 2009;\textbf{25}:2028--2034}.
+
+\bibitem[Li and Dewey(2011)]{li2011rsem}
+Li B, Dewey CN. {RSEM}: accurate transcript quantification from {RNA}-Seq data with or without a reference genome. \href{https://doi.org/10.1186/1471-2105-12-323}{\textit{BMC Bioinformatics} 2011;\textbf{12}:323}.
+
+\bibitem[Miller et al.(2019)]{miller2019improved}
+Miller RM, Millikin RJ, Hoffmann CV \textit{et al.} Improved protein inference from multiple protease bottom-up mass spectrometry data. \href{https://doi.org/10.1021/acs.jproteome.9b00330}{\textit{J Proteome Res} 2019;\textbf{18}:3429--3438}.
+
+\bibitem[Miller et al.(2022)]{miller2022enhanced}
+Miller RM, Jordan BT, Mehlferber MM \textit{et al.} Enhanced protein isoform characterization through long-read proteogenomics. \href{https://doi.org/10.1186/s13059-022-02624-y}{\textit{Genome Biol} 2022;\textbf{23}:69}.
+
+\bibitem[Navarro et al.(2016)]{navarro2016multicenter}
+Navarro P, Kuharev J, Gillet LC \textit{et al.} A multicenter study benchmarks software tools for label-free proteome quantification. \href{https://doi.org/10.1038/nbt.3685}{\textit{Nat Biotechnol} 2016;\textbf{34}:1130--1136}.
+
+\bibitem[Nesvizhskii et al.(2003)]{nesvizhskii2003statistical}
+Nesvizhskii AI, Keller A, Kolker E \textit{et al.} A statistical model for identifying proteins by tandem mass spectrometry. \href{https://doi.org/10.1021/ac0341261}{\textit{Anal Chem} 2003;\textbf{75}:4646--4658}.
+
+\bibitem[Nesvizhskii and Aebersold(2005)]{nesvizhskii2005interpretation}
+Nesvizhskii AI, Aebersold R. Interpretation of shotgun proteomic data: the protein inference problem. \href{https://doi.org/10.1074/mcp.R500012-MCP200}{\textit{Mol Cell Proteomics} 2005;\textbf{4}:1419--1440}.
+
+\bibitem[Patro et al.(2017)]{patro2017salmon}
+Patro R, Duggal G, Love MI \textit{et al.} Salmon provides fast and bias-aware quantification of transcript expression. \href{https://doi.org/10.1038/nmeth.4197}{\textit{Nat Methods} 2017;\textbf{14}:417--419}.
+
+\bibitem[Pfeuffer et al.(2020)]{pfeuffer2020epifany}
+Pfeuffer J, Sachsenberg T, Dijkstra TMH \textit{et al.} {EPIFANY}: a method for efficient high-confidence protein inference. \href{https://doi.org/10.1021/acs.jproteome.9b00566}{\textit{J Proteome Res} 2020;\textbf{19}:1060--1072}.
+
+\bibitem[Sarkar et al.(2020)]{sarkar2020terminus}
+Sarkar H, Srivastava A, Bravo HC \textit{et al.} Terminus enables the discovery of data-driven, robust transcript groups from {RNA}-seq data. \href{https://doi.org/10.1093/bioinformatics/btaa448}{\textit{Bioinformatics} 2020;\textbf{36}:i102--i110}.
+
+\bibitem[Serang et al.(2010)]{serang2010efficient}
+Serang O, MacCoss MJ, Noble WS. Efficient marginalization to compute protein posterior probabilities from shotgun mass spectrometry data. \href{https://doi.org/10.1021/pr100594k}{\textit{J Proteome Res} 2010;\textbf{9}:5346--5357}.
+
+\bibitem[Sheynkman et al.(2013)]{sheynkman2013discovery}
+Sheynkman GM, Shortreed MR, Frey BL \textit{et al.} Discovery and mass spectrometric analysis of novel splice-junction peptides using RNA-Seq. \href{https://doi.org/10.1074/mcp.O113.028142}{\textit{Mol Cell Proteomics} 2013;\textbf{12}:2341--2353}.
+
+\bibitem[Smith et al.(2013)]{smith2013proteoform}
+Smith LM, Kelleher NL, {Consortium for Top Down Proteomics}. Proteoform: a single term describing protein complexity. \href{https://doi.org/10.1038/nmeth.2369}{\textit{Nat Methods} 2013;\textbf{10}:186--187}.
+
+\bibitem[Uszkoreit et al.(2015)]{uszkoreit2015pia}
+Uszkoreit J, Maerkens A, Perez-Riverol Y \textit{et al.} PIA: an intuitive protein inference engine with a web-based user interface. \href{https://doi.org/10.1021/acs.jproteome.5b00121}{\textit{J Proteome Res} 2015;\textbf{14}:2988--2997}.
+
+\bibitem[Wang et al.(2008)]{wang2008alternative}
+Wang ET, Sandberg R, Luo S \textit{et al.} Alternative isoform regulation in human tissue transcriptomes. \href{https://doi.org/10.1038/nature07509}{\textit{Nature} 2008;\textbf{456}:470--476}.
+
+\bibitem[Wang et al.(2018)]{wang2018detection}
+Wang X, Codreanu SG, Wen B \textit{et al.} Detection of proteome diversity resulted from alternative splicing is limited by trypsin cleavage specificity. \href{https://doi.org/10.1074/mcp.RA117.000155}{\textit{Mol Cell Proteomics} 2018;\textbf{17}:422--430}.
+\end{thebibliography}
+\end{document}
