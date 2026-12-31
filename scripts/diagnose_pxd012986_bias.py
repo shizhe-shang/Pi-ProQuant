@@ -118,7 +118,9 @@ def load_peptide_map(path):
         next(reader)
         for row in reader:
             if len(row) >= 3:
-                mapping[row[0]].add(row[2])
+                for acc in row[2].split(";"):
+                    if acc:
+                        mapping[row[0]].add(acc)
     return mapping
 
 

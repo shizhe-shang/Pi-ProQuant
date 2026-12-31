@@ -23,9 +23,9 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-ET = Path(__file__).parent
+ET = Path(__file__).resolve().parent
 ROOT = ET.parent
-sys.path.insert(0, str(ROOT / "Bottom-up Quant"))
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ET))
 from proteoform_quant import mae as pq_mae  # noqa: E402
 from prepare_figshare_full import ENZYMES, build_gene_map, read_folder  # noqa: E402

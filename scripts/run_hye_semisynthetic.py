@@ -31,6 +31,7 @@ from proteoform_quant import (
     build_equivalence,
     EquivalenceConfig,
     em_fit,
+    intensity_to_counts,
     unique_only,
     proportional,
     identifiability_metrics,
@@ -55,7 +56,8 @@ FIGURES_DIR = RESULTS_DIR / "figures"
 FIGURES_DIR.mkdir(parents=True, exist_ok=True)
 
 HYE_TSV = Path("./data_full/PXD002952/DIAumpire_5600_32_PeptideSummary.tsv")
-PEPTIDE_MAP = Path("./matrices/peptide_map_human.tsv")
+_PEPTIDE_MAP_HUMAN = Path("./matrices/peptide_map_human.tsv")
+PEPTIDE_MAP = _PEPTIDE_MAP_HUMAN if _PEPTIDE_MAP_HUMAN.exists() else Path("./matrices/peptide_map.tsv")
 
 N_GENES = 200
 CV = 0.15
@@ -103,10 +105,14 @@ def build_hye_gene_map(peptide_map_path: Path, peptide_intensity: dict):
         reader = csv.reader(fh, delimiter="\t")
         next(reader)
         for row in reader:
+            if len(row) < 3:
+                continue
             peptide = row[0]
             gene = row[1]
-            accs = row[2].split(";")
-            if peptide in peptide_intensity:
+            if not gene or ";" in gene:
+                continue
+            accs = [a for a in row[2].split(";") if a]
+            if peptide in peptide_intensity and accs:
                 gene_peptide_isoforms[gene][peptide].update(accs)
                 gene_intensity[gene][peptide] = peptide_intensity[peptide]
     # 转为 list
@@ -153,12 +159,6 @@ def simulate_from_hye(
         Y[missing] = 0.0
 
     return Y
-
-
-def intensity_to_counts(Y: np.ndarray) -> tuple:
-    """把连续强度转为整数计数，保留相对比例。"""
-    scale = max(np.median(Y[Y > 0]), 1.0) / 100.0 if np.any(Y > 0) else 1.0
-    return np.round(Y / scale).astype(int), scale
 
 
 def gene_has_unique_peptide(peptide_to_isoforms, isoforms):
@@ -287,9 +287,6 @@ def main():
         boot_seconds[0] += time.perf_counter() - _t0
 
         theta_uq = unique_only(Y_B_counts, N_raw, w)
-        if np.any(np.isnan(theta_uq)):
-            theta_uq = np.full(T, 1.0 / T)
-
         theta_prop = proportional(Y_B_counts, N_raw, w)
 
         # 保存模型输入，供 PyTorch 等下游直接加载

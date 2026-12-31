@@ -43,10 +43,10 @@ def overdispersion_factor(Y: np.ndarray, theta_hat: np.ndarray, A: np.ndarray, w
 
 def _ci_quantile(gamma: float, dof: float = None) -> float:
     """区间半宽乘子: 默认正态; 给 dof 时用 t 分布（拟似然标准做法,
-    与 Pearson 过离散校正配套, 修正小样本/少等价类时的区间偏窄）。"""
-    if dof is None or dof < 1:
+    与 Pearson 过离散校正配套, 修正小样本/少等价类时的区间偏窄; dof<1 时按 1 处理）。"""
+    if dof is None:
         return float(norm.ppf(1 - gamma / 2))
-    return float(t_dist.ppf(1 - gamma / 2, dof))
+    return float(t_dist.ppf(1 - gamma / 2, max(float(dof), 1.0)))
 
 
 def covariance_ci(theta_hat: np.ndarray, info: dict, gamma: float = 0.10, overdisp: float = 1.0, dof: float = None):
@@ -56,9 +56,22 @@ def covariance_ci(theta_hat: np.ndarray, info: dict, gamma: float = 0.10, overdi
     overdisp 为过离散因子（见 overdispersion_factor），默认 1.0 不校正。
     dof 提供时用 t 分位数代替正态（小样本修正）。
     """
+    theta_hat = np.asarray(theta_hat, dtype=float)
+    T = len(theta_hat)
     B = info["B"]
     F_tan = info["F_tan"]
-    cov = overdisp * (B @ np.linalg.pinv(F_tan) @ B.T)
+    if T <= 1 or F_tan.size == 0:
+        cov = np.zeros((T, T), dtype=float)
+        se = np.zeros(T, dtype=float)
+        lo = np.clip(theta_hat, 0.0, 1.0)
+        hi = np.clip(theta_hat, 0.0, 1.0)
+        return cov, se, lo, hi
+    if np.allclose(F_tan, 0.0):
+        cov = np.full((T, T), np.nan, dtype=float)
+        se = np.full(T, np.nan, dtype=float)
+        return cov, se, np.zeros(T, dtype=float), np.ones(T, dtype=float)
+
+    cov = overdisp * (B @ np.linalg.pinv(F_tan, rcond=1e-12) @ B.T)
     se = np.sqrt(np.maximum(np.diag(cov), 0.0))
     z = _ci_quantile(gamma, dof)
     lo = np.clip(theta_hat - z * se, 0.0, 1.0)
@@ -73,12 +86,18 @@ def logit_delta_ci(theta_hat: np.ndarray, info: dict, gamma: float = 0.10, overd
     logit 变换把 [0,1] 拉伸到 ℝ，避免边界截断；反变换后的区间自动落在 (0,1)。
     注意：各维度独立变换，忽略相关结构，适合改善边界处的边际覆盖率。
     """
+    theta_hat = np.asarray(theta_hat, dtype=float)
+    T = len(theta_hat)
     B = info["B"]
     F_tan = info["F_tan"]
-    cov = overdisp * (B @ np.linalg.pinv(F_tan) @ B.T)
+    if T <= 1 or F_tan.size == 0:
+        return np.zeros(T, dtype=float), np.clip(theta_hat, 0.0, 1.0), np.clip(theta_hat, 0.0, 1.0)
+    if np.allclose(F_tan, 0.0):
+        return np.full(T, np.nan, dtype=float), np.zeros(T, dtype=float), np.ones(T, dtype=float)
+
+    cov = overdisp * (B @ np.linalg.pinv(F_tan, rcond=1e-12) @ B.T)
     z = _ci_quantile(gamma, dof)
 
-    T = len(theta_hat)
     lo = np.zeros(T)
     hi = np.zeros(T)
     se_logit = np.zeros(T)
@@ -105,12 +124,18 @@ def log_delta_ci(theta_hat: np.ndarray, info: dict, gamma: float = 0.10, overdis
     g(θ) = log(θ)，dg/dθ = 1/θ；区间 exp(log θ̂ ± z·SE_log)。
     与 logit 版相比在低丰度端拉伸更温和，θ̂→0 时下界趋近 0 而非硬截断。
     """
+    theta_hat = np.asarray(theta_hat, dtype=float)
+    T = len(theta_hat)
     B = info["B"]
     F_tan = info["F_tan"]
-    cov = overdisp * (B @ np.linalg.pinv(F_tan) @ B.T)
+    if T <= 1 or F_tan.size == 0:
+        return np.zeros(T, dtype=float), np.clip(theta_hat, 0.0, 1.0), np.clip(theta_hat, 0.0, 1.0)
+    if np.allclose(F_tan, 0.0):
+        return np.full(T, np.nan, dtype=float), np.zeros(T, dtype=float), np.ones(T, dtype=float)
+
+    cov = overdisp * (B @ np.linalg.pinv(F_tan, rcond=1e-12) @ B.T)
     z = _ci_quantile(gamma, dof)
 
-    T = len(theta_hat)
     lo = np.zeros(T)
     hi = np.zeros(T)
     se_log = np.zeros(T)
@@ -153,14 +178,19 @@ def beta_dirichlet_ci(
     """
     from .model import expected_counts
 
+    theta_hat = np.asarray(theta_hat, dtype=float)
     T = len(theta_hat)
+    if T <= 1:
+        val = np.clip(theta_hat, 0.0, 1.0)
+        return np.zeros(T, dtype=float), val, val
+
     c = expected_counts(Y, N_raw, theta_hat)
     post = c + prior
     A0 = float(post.sum())
 
     mu = np.clip(post / A0, 1e-9, 1.0 - 1e-9)
-    if info is not None:
-        cov = overdisp * (info["B"] @ np.linalg.pinv(info["F_tan"]) @ info["B"].T)
+    if info is not None and info["F_tan"].size > 0 and not np.allclose(info["F_tan"], 0.0):
+        cov = overdisp * (info["B"] @ np.linalg.pinv(info["F_tan"], rcond=1e-12) @ info["B"].T)
         v_fisher = np.maximum(np.diag(cov), 0.0)
         v_beta = mu * (1.0 - mu) / (A0 + 1.0)
         v = np.maximum(v_beta, v_fisher)
@@ -169,8 +199,8 @@ def beta_dirichlet_ci(
         a_par = np.maximum(mu * nu, 1e-3)
         b_par = np.maximum((1.0 - mu) * nu, 1e-3)
     else:
-        a_par = post
-        b_par = A0 - post
+        a_par = np.maximum(post, 1e-3)
+        b_par = np.maximum(A0 - post, 1e-3)
 
     lo = np.zeros(T)
     hi = np.zeros(T)
@@ -277,15 +307,28 @@ def parametric_bootstrap_ci(
     浓度 ψ = (N − φ)/(φ − 1)，使 Var(Y_m) ≈ φ·N·p_m(1−p_m)，
     与 overdispersion_factor 的 Pearson 校正口径一致；ψ 非法时退化为多项式。
     """
-    from .model import em_fit, class_probs
+    from .model import em_fit, class_probs, intensity_to_counts
 
     if rng is None:
         rng = np.random.default_rng()
     if em_kwargs is None:
         em_kwargs = {"init": "proportional", "alpha": 2.0, "min_abund": 1e-4}
 
+    Y_arr = np.asarray(Y, dtype=float)
     T = len(theta_init)
-    N = int(Y.sum())
+    y_sum = float(Y_arr.sum())
+    if y_sum <= 0:
+        se = np.full(T, np.nan, dtype=float)
+        lo = np.zeros(T, dtype=float)
+        hi = np.ones(T, dtype=float)
+        if method == "both":
+            return se, lo, hi, lo.copy(), hi.copy()
+        return se, lo, hi
+    if y_sum < 1.0:
+        Y_counts, _ = intensity_to_counts(Y_arr)
+        N = max(int(Y_counts.sum()), 1)
+    else:
+        N = int(round(y_sum))
     p_hat = class_probs(theta_init, A, w)
 
     psi = None

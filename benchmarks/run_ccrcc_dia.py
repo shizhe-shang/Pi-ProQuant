@@ -7,7 +7,13 @@ import numpy as np
 import pandas as pd
 from scipy.stats import pearsonr, spearmanr
 
-from proteoform_quant import EquivalenceConfig, build_equivalence, em_fit, identifiability_metrics
+from proteoform_quant import (
+    EquivalenceConfig,
+    build_equivalence,
+    em_fit,
+    identifiability_metrics,
+    intensity_to_counts,
+)
 
 
 def compare_singleton_groups(fractions, reference, samples, output):
@@ -93,8 +99,12 @@ def main():
             if np.linalg.matrix_rank(design) < len(forms):
                 QC.append((name, gene, len(forms), len(values), False, 0.0))
                 continue
-            theta = em_fit(y, memberships, weights, init="proportional", alpha=2.0, min_abund=1e-4)
-            info = identifiability_metrics(theta, design, weights, y.sum())
+            y_counts, _ = intensity_to_counts(y)
+            if y_counts.sum() <= 0:
+                QC.append((name, gene, len(forms), len(values), False, 0.0))
+                continue
+            theta = em_fit(y_counts, memberships, weights, init="proportional", alpha=2.0, min_abund=1e-4)
+            info = identifiability_metrics(theta, design, weights, y_counts.sum())
             identifiable = bool(info["sigma_min"] > 1e-10)
             QC.append((name, gene, len(forms), len(values), identifiable, info["sigma_min"]))
             if identifiable:

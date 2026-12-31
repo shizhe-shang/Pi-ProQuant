@@ -4,15 +4,16 @@
 与可识别性分析，实现共享肽段到蛋白异构体的定量分配。
 """
 
-from .equivalence import build_equivalence, EquivalenceConfig
+from .equivalence import build_equivalence, aggregate_class_intensities, EquivalenceConfig
 from .model import (
     phi,
     jac_phi,
     class_probs,
     em_fit,
+    intensity_to_counts,
     nb_loglikelihood,
 )
-from .identifiability import identifiability_metrics
+from .identifiability import identifiability_metrics, is_identifiable, is_practically_identifiable
 from .uncertainty import covariance_ci, logit_delta_ci, log_delta_ci, beta_dirichlet_ci, bootstrap_ci, parametric_bootstrap_ci, delta_method_variance, overdispersion_factor
 from .baselines import unique_only, proportional
 from .simulate import (
@@ -36,13 +37,17 @@ except ImportError:  # pragma: no cover
 
 __all__ = [
     "build_equivalence",
+    "aggregate_class_intensities",
     "EquivalenceConfig",
     "phi",
     "jac_phi",
     "class_probs",
     "em_fit",
+    "intensity_to_counts",
     "nb_loglikelihood",
     "identifiability_metrics",
+    "is_identifiable",
+    "is_practically_identifiable",
     "covariance_ci",
     "logit_delta_ci",
     "log_delta_ci",

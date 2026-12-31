@@ -24,9 +24,11 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from proteoform_quant import (
+    aggregate_class_intensities,
     build_equivalence,
     EquivalenceConfig,
     em_fit,
+    intensity_to_counts,
     identifiability_metrics,
     logit_delta_ci,
     beta_dirichlet_ci,
@@ -101,17 +103,12 @@ def load_gene_map(path, quant_peptides):
             if len(row) < 3:
                 continue
             pep, gene, ids = row[0], row[1], row[2]
+            if not gene or ";" in gene:
+                continue
             if pep not in quant_peptides:
                 continue
-            gene_map[gene][pep] = set(x for x in ids.split(";") if x)
+            gene_map[gene].setdefault(pep, set()).update(x for x in ids.split(";") if x)
     return gene_map
-
-
-def intensity_to_counts(Y):
-    Y = np.asarray(Y, dtype=float)
-    pos = Y[Y > 0]
-    scale = max(np.median(pos), 1.0) / 100.0 if len(pos) else 1.0
-    return np.round(Y / scale).astype(int), scale
 
 
 def main():
@@ -157,7 +154,8 @@ def main():
         n_shared = sum(1 for isos in pep_to_isos.values() if len(isos) > 1)
 
         for state in range(1, 6):
-            Y = np.array([quant.get(p, {}).get(state, 0.0) for p in peptides], dtype=float)
+            pep_intensities = {p: quant.get(p, {}).get(state, 0.0) for p in pep_to_isos}
+            Y = aggregate_class_intensities(pep_to_isos, pep_intensities, isoforms_out, N_raw)
             if Y.sum() <= 0:
                 continue
             Y_counts, _scale = intensity_to_counts(Y)
@@ -166,7 +164,8 @@ def main():
             theta = em_fit(Y_counts, N_raw, w, init="proportional", alpha=2.0, min_abund=1e-4)
             info = identifiability_metrics(theta, A, w, Y_counts.sum())
             phi_hat = overdispersion_factor(Y_counts, theta, A, w)
-            _, lo_logit, hi_logit = logit_delta_ci(theta, info, gamma=0.10, overdisp=phi_hat)
+            dof_ci = max(len(Y_counts) - T, 1)
+            _, lo_logit, hi_logit = logit_delta_ci(theta, info, gamma=0.10, overdisp=phi_hat, dof=dof_ci)
             _, lo_beta, hi_beta = beta_dirichlet_ci(Y_counts, N_raw, w, theta, gamma=0.10, info=info, overdisp=phi_hat)
             identifiable = int(info["sigma_min"] > 1e-10)
             n_ident += identifiable
@@ -193,8 +192,13 @@ def main():
 
     print("[4/4] 写结果...")
     out_tsv = RESULTS_DIR / "pxd012986_isoform_abundance.tsv"
+    fieldnames = [
+        "gene", "isoform", "state", "theta", "lo_logit", "hi_logit",
+        "lo_beta", "hi_beta", "sigma_min", "lambda_min", "phi_overdisp",
+        "identifiable", "n_unique", "n_shared",
+    ]
     with open(out_tsv, "w", encoding="utf-8", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=list(out_rows[0].keys()), delimiter="\t")
+        writer = csv.DictWriter(fh, fieldnames=fieldnames, delimiter="\t")
         writer.writeheader()
         writer.writerows(out_rows)
 

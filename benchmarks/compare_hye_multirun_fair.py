@@ -16,8 +16,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(ROOT / "Bottom-up Quant"))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 
 from proteoform_quant import (
     EquivalenceConfig,
@@ -25,6 +25,7 @@ from proteoform_quant import (
     covariance_ci,
     em_fit,
     identifiability_metrics,
+    intensity_to_counts,
     overdispersion_factor,
     mae as pq_mae,
     rmse as pq_rmse,
@@ -54,23 +55,29 @@ def run_pepquant_multirun():
 
     # 与 run_hye_multirun.py 完全一致地重建等价类结构：
     # 仅纳入 4 个 run 中观测到强度的人源肽段（peptide_intensity 键集合过滤 peptide_map）
-    sys.path.insert(0, str(ROOT / "Bottom-up Quant" / "scripts"))
+    sys.path.insert(0, str(ROOT / "scripts"))
     import importlib.util
     spec = importlib.util.spec_from_file_location(
-        "run_hye_multirun", ROOT / "Bottom-up Quant" / "scripts" / "run_hye_multirun.py")
+        "run_hye_multirun", ROOT / "scripts" / "run_hye_multirun.py")
     rhm = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rhm)
     peptide_intensity = rhm.load_hye_human_peptide_intensities(rhm.PEPTIDE_SUMMARIES)
 
+    pep_map_path = ROOT / "matrices" / "peptide_map_human.tsv"
+    if not pep_map_path.exists():
+        pep_map_path = ROOT / "matrices" / "peptide_map.tsv"
     gene_pep_isos = {g: {} for g in sel_genes}
-    with open(ROOT / "matrices" / "peptide_map_human.tsv") as fh:
+    with open(pep_map_path) as fh:
         fh.readline()
         for line in fh:
             parts = line.rstrip("\n").split("\t")
             if len(parts) < 3:
                 continue
-            pep, gene, accs = parts[0], parts[1], parts[2].split(";")
-            if gene in sel_genes and pep in peptide_intensity:
+            pep, gene = parts[0], parts[1]
+            if not gene or ";" in gene:
+                continue
+            accs = [a for a in parts[2].split(";") if a]
+            if gene in sel_genes and pep in peptide_intensity and accs:
                 gene_pep_isos[gene][pep] = accs
 
     rows = []
@@ -84,8 +91,7 @@ def run_pepquant_multirun():
         for m in range(len(peptides)):
             key = tuple(sorted([i for i, nz in zip(isoforms, N_raw[m]) if nz > 0]))
             Y[m] = gene_class_y[gene].get(key, 0.0)
-        scale = max(np.median(Y[Y > 0]), 1.0) / 100.0 if np.any(Y > 0) else 1.0
-        Y_counts = np.round(Y / scale).astype(int)
+        Y_counts, _ = intensity_to_counts(Y)
 
         theta = em_fit(Y_counts, N_raw, w, init="proportional", alpha=2.0, min_abund=1e-4)
         info = identifiability_metrics(theta, A, w, Y_counts.sum())
