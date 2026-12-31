@@ -16,23 +16,19 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parent.parent.parent  # 仓库根目录
-sys.path.insert(0, str(ROOT / "Bottom-up Quant"))
+ROOT = Path(__file__).resolve().parent.parent  # 仓库根目录
+sys.path.insert(0, str(ROOT))
 
 from proteoform_quant import (
     EquivalenceConfig,
+    aggregate_class_intensities,
     build_equivalence,
     covariance_ci,
     em_fit,
     identifiability_metrics,
+    intensity_to_counts,
     overdispersion_factor,
 )
-
-# 复用 HCC 数据加载（与 run_pepquant_hcc.py 相同的口径，但不筛基因）
-sys.path.insert(0, str(ROOT / "external_tools"))
-import importlib.util
-spec = importlib.util.spec_from_file_location(
-    "hcc", ROOT / "external_tools" / "run_pepquant_hcc.py")
 
 
 def load_hcc_all_genes():
@@ -95,17 +91,15 @@ def fit_gene(pepdict, with_ci=True):
     pep_to_isos = {p: v["accs"] for p, v in pepdict.items()}
     peptides, N_raw, w, A, isoforms = build_equivalence(
         pep_to_isos, acc_set, EquivalenceConfig())
-    sig2y = {}
-    for p, v in pepdict.items():
-        key = ";".join(v["accs"])
-        sig2y[key] = sig2y.get(key, 0.0) + v["y"]
-    Y = np.array([sig2y.get(";".join(sorted([i for i, nz in zip(isoforms, N_raw[m]) if nz > 0])), 0.0)
-                  for m in range(len(peptides))])
-    theta = em_fit(Y, N_raw, w, init="proportional", alpha=2.0, min_abund=1e-4)
+    Y = aggregate_class_intensities(
+        pep_to_isos, {p: v["y"] for p, v in pepdict.items()}, isoforms, N_raw
+    )
+    Y_counts, _ = intensity_to_counts(Y)
+    theta = em_fit(Y_counts, N_raw, w, init="proportional", alpha=2.0, min_abund=1e-4)
     if with_ci:
-        info = identifiability_metrics(theta, A, w, Y.sum())
-        phi_hat = overdispersion_factor(Y, theta, A, w)
-        dof = max(len(Y) - len(isoforms), 1)
+        info = identifiability_metrics(theta, A, w, Y_counts.sum())
+        phi_hat = overdispersion_factor(Y_counts, theta, A, w)
+        dof = max(len(Y_counts) - len(isoforms), 1)
         covariance_ci(theta, info, gamma=0.05, overdisp=phi_hat, dof=dof)
 
 

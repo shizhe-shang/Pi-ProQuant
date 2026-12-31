@@ -69,6 +69,9 @@ def load_peptide_matrix(
     raw = pd.read_csv(path, sep=delimiter, dtype=str)
     raw.columns = [c.strip().strip('"') for c in raw.columns]
 
+    if fmt != "auto" and fmt not in PRESETS:
+        raise ValueError(f"未知格式: {fmt}")
+
     presets_to_try = ["diaumpire", "maxquant", "generic"] if fmt == "auto" else [fmt]
     last_err = None
     for name in presets_to_try:
@@ -76,27 +79,27 @@ def load_peptide_matrix(
         try:
             pep_col = peptide_col or _find_col(raw.columns, p["peptide"], "肽段")
             prot_col = protein_col or _find_col(raw.columns, p["protein"], "蛋白")
+
+            # 强度列：按预设的前/后缀规则；无规则时取其余列中"大部分可解析为数值"的列
+            if p["intensity_prefix"]:
+                sample_cols = [c for c in raw.columns if c.lower().startswith(p["intensity_prefix"])]
+            elif p["intensity_suffix"]:
+                sample_cols = [c for c in raw.columns if c.lower().endswith(p["intensity_suffix"])]
+            else:
+                sample_cols = []
+                for c in raw.columns:
+                    if c in (pep_col, prot_col):
+                        continue
+                    ratio = pd.to_numeric(raw[c], errors="coerce").notna().mean()
+                    if ratio >= 0.5:
+                        sample_cols.append(c)
+            if not sample_cols:
+                raise ValueError("未找到任何样本强度列")
             break
         except ValueError as e:
             last_err = e
     else:
         raise last_err
-
-    # 强度列：按预设的前/后缀规则；无规则时取其余列中"大部分可解析为数值"的列
-    if p["intensity_prefix"]:
-        sample_cols = [c for c in raw.columns if c.lower().startswith(p["intensity_prefix"])]
-    elif p["intensity_suffix"]:
-        sample_cols = [c for c in raw.columns if c.lower().endswith(p["intensity_suffix"])]
-    else:
-        sample_cols = []
-        for c in raw.columns:
-            if c in (pep_col, prot_col):
-                continue
-            ratio = pd.to_numeric(raw[c], errors="coerce").notna().mean()
-            if ratio >= 0.5:
-                sample_cols.append(c)
-    if not sample_cols:
-        raise ValueError("未找到任何样本强度列")
 
     out = raw[[pep_col, prot_col] + sample_cols].copy()
     out.columns = ["peptide", "proteins"] + sample_cols
@@ -125,7 +128,7 @@ def attach_peptide_map(df: pd.DataFrame, peptide_map_path) -> pd.DataFrame:
     """将标准矩阵与肽段→isoform 映射取交集，输出每基因的 shared/unique 统计.
 
     peptide_map 格式: TSV，至少含 peptide / gene / proteoform_ids（; 分隔）三列，
-    与 `matrices/peptide_map_human.tsv` 一致。
+    与 `matrices/peptide_map.tsv` 一致。
 
     返回 DataFrame: [gene, n_peptides, n_isoforms, n_shared, n_unique]，按基因汇总。
     """
@@ -138,7 +141,7 @@ def attach_peptide_map(df: pd.DataFrame, peptide_map_path) -> pd.DataFrame:
     pm.columns = ["peptide", "gene", "accessions"]
 
     obs = set(df["peptide"])
-    pm = pm[pm["peptide"].isin(obs)]
+    pm = pm[pm["peptide"].isin(obs) & ~pm["gene"].str.contains(";", na=False)]
     rows = []
     for gene, grp in pm.groupby("gene"):
         iso_sets = [set(a.split(";")) for a in grp["accessions"]]

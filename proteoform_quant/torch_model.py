@@ -96,10 +96,10 @@ class ProteoformNBTorch(nn.Module):
 
         nll = self._nb_loglik(Y, mu, self.kappa())
 
-        # Dirichlet 先验: -log Dirichlet(theta | alpha * min_abund * w)
+        # Dirichlet 先验: 对应 EM 中的伪计数 alpha * min_abund * w
         if alpha > 0 and min_abund > 0:
-            prior_conc = alpha * min_abund * w
-            # 忽略常数项
+            prior_conc = 1.0 + alpha * min_abund * w
+            # 忽略常数项；prior_conc - 1.0 = alpha * min_abund * w > 0，惩罚边界塌陷
             prior = -torch.sum((prior_conc - 1.0) * torch.log(theta + 1e-12))
             nll = nll + prior
 
@@ -130,8 +130,11 @@ class ProteoformNBTorch(nn.Module):
         optimizer = optim.Adam(self.parameters(), lr=lr)
 
         prev_loss = float("inf")
+        loss_val = float("nan")
         converged = False
+        n_iter = 0
         for i in range(max_iter):
+            n_iter = i
             optimizer.zero_grad()
             loss = self.forward(Y_t, A_t, w_t, total=total, alpha=alpha, min_abund=min_abund)
             loss.backward()
@@ -152,7 +155,7 @@ class ProteoformNBTorch(nn.Module):
             "theta_hat": theta_hat,
             "nll": loss_val,
             "converged": converged,
-            "n_iter": i,
+            "n_iter": n_iter,
         }
 
 
@@ -172,17 +175,25 @@ class ProteoformMultinomialTorch(nn.Module):
     def get_theta(self) -> torch.Tensor:
         return torch.softmax(self.logits, dim=0)
 
-    def forward(self, Y: torch.Tensor, A: torch.Tensor, w: torch.Tensor, total: float = None) -> torch.Tensor:
+    def forward(
+        self,
+        Y: torch.Tensor,
+        A: torch.Tensor,
+        w: torch.Tensor,
+        total: float = None,
+        alpha: float = 0.0,
+        min_abund: float = 1e-4,
+    ) -> torch.Tensor:
         theta = self.get_theta()
         s = (w * theta).sum()
         phi = w * theta / (s + 1e-12)
         p = A @ phi
         p = p / (p.sum() + 1e-12)
-        if total is None:
-            total = float(Y.sum())
         # 负 Multinomial loglik: -log Multinom(Y | total, p)
-        # = -sum Y_m log p_m + constant
         nll = -torch.sum(Y * torch.log(p + 1e-12))
+        if alpha > 0 and min_abund > 0:
+            prior_weight = alpha * min_abund * w
+            nll = nll - torch.sum(prior_weight * torch.log(phi + 1e-12))
         return nll
 
     def fit(
@@ -191,6 +202,8 @@ class ProteoformMultinomialTorch(nn.Module):
         A: np.ndarray,
         w: np.ndarray,
         total: float = None,
+        alpha: float = 0.0,
+        min_abund: float = 1e-4,
         lr: float = 0.05,
         max_iter: int = 5000,
         tol: float = 1e-9,
@@ -202,10 +215,13 @@ class ProteoformMultinomialTorch(nn.Module):
 
         optimizer = optim.Adam(self.parameters(), lr=lr)
         prev_loss = float("inf")
+        loss_val = float("nan")
         converged = False
+        n_iter = 0
         for i in range(max_iter):
+            n_iter = i
             optimizer.zero_grad()
-            loss = self.forward(Y_t, A_t, w_t, total=total)
+            loss = self.forward(Y_t, A_t, w_t, total=total, alpha=alpha, min_abund=min_abund)
             loss.backward()
             optimizer.step()
             loss_val = float(loss.detach().cpu().numpy())
@@ -220,5 +236,5 @@ class ProteoformMultinomialTorch(nn.Module):
             "theta_hat": self.get_theta().detach().cpu().numpy(),
             "nll": loss_val,
             "converged": converged,
-            "n_iter": i,
+            "n_iter": n_iter,
         }

@@ -54,6 +54,9 @@ def test_reference_case():
     # 与参考实现对拍
     # 参考实现：theta_hat = [0.4975, 0.3525, 0.15]
     ref_theta_hat = np.array([0.4975, 0.3525, 0.15])
+    assert np.allclose(theta_hat, ref_theta_hat, atol=1e-3), (
+        f"theta_hat {theta_hat} differs from reference {ref_theta_hat}"
+    )
     assert rmse < 0.01, f"RMSE too large: {rmse}"
 
     # 不确定度

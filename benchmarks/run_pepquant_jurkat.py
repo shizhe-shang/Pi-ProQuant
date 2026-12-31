@@ -15,15 +15,17 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(ROOT / "Bottom-up Quant"))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 
 from proteoform_quant import (
     EquivalenceConfig,
+    aggregate_class_intensities,
     build_equivalence,
     covariance_ci,
     em_fit,
     identifiability_metrics,
+    intensity_to_counts,
     overdispersion_factor,
 )
 
@@ -59,12 +61,15 @@ for seq, acc in seq2isos.items():
     y = seq2y.get(seq, 0.0)
     if y <= 0:
         continue
-    isos = [a for a in str(acc).split("|") if a in iso2gene]
-    if not isos:
+    by_gene = {}
+    for a in str(acc).split("|"):
+        if a in iso2gene:
+            by_gene.setdefault(iso2gene[a], []).append(a)
+    if not by_gene:
         n_unmapped += 1
         continue
-    gene = iso2gene[isos[0]]
-    genes.setdefault(gene, {})[seq] = {"isos": sorted(set(isos)), "y": y}
+    for gene, isos in by_gene.items():
+        genes.setdefault(gene, {})[seq] = {"isos": sorted(set(isos)), "y": y}
 
 # 5. 基因筛选：>=2 isoform、>=1 共享、>=1 unique（与 HYE 一致）
 rows = []
@@ -84,18 +89,15 @@ for gene, pepdict in sorted(genes.items()):
     peptides, N_raw, w, A, isoforms = build_equivalence(
         pep_to_isos, iso_set, EquivalenceConfig()
     )
-    # 等价类强度 = 类内肽段强度求和
-    sig2y = {}
-    for p, v in pepdict.items():
-        key = ";".join(v["isos"])
-        sig2y[key] = sig2y.get(key, 0.0) + v["y"]
-    Y = np.array([sig2y[";".join(sorted([i for i, nz in zip(isoforms, N_raw[m]) if nz > 0]))]
-                  for m in range(len(peptides))])
+    Y = aggregate_class_intensities(
+        pep_to_isos, {p: v["y"] for p, v in pepdict.items()}, isoforms, N_raw
+    )
+    Y_counts, _ = intensity_to_counts(Y)
 
-    theta = em_fit(Y, N_raw, w, init="proportional", alpha=2.0, min_abund=1e-4)
-    info = identifiability_metrics(theta, A, w, Y.sum())
-    phi_hat = overdispersion_factor(Y, theta, A, w)
-    dof = max(len(Y) - len(isoforms), 1)
+    theta = em_fit(Y_counts, N_raw, w, init="proportional", alpha=2.0, min_abund=1e-4)
+    info = identifiability_metrics(theta, A, w, Y_counts.sum())
+    phi_hat = overdispersion_factor(Y_counts, theta, A, w)
+    dof = max(len(Y_counts) - len(isoforms), 1)
     _, _, lo95, hi95 = covariance_ci(theta, info, gamma=0.05, overdisp=phi_hat, dof=dof)
     identifiable = bool(info["sigma_min"] > 1e-10)
     for i, iso in enumerate(isoforms):

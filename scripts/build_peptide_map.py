@@ -102,29 +102,28 @@ def build_peptide_map(fasta_paths, output_path, min_len=7, max_len=35, max_misse
 
     print(f"[info] 唯一肽段数: {len(peptide_to_sources)}")
 
-    # 按 gene 分组，判断 is_unique
-    gene_groups = defaultdict(lambda: {"peptides": set(), "accessions": set()})
-    for pep, sources in peptide_to_sources.items():
-        for gene, acc in sources:
-            gene_groups[gene]["peptides"].add(pep)
-            gene_groups[gene]["accessions"].add(acc)
-
     with open(output_path, "w", encoding="utf-8", newline="") as fh:
         writer = csv.writer(fh, delimiter="\t")
         writer.writerow(["peptide", "gene", "proteoform_ids", "is_unique", "species"])
         for pep, sources in sorted(peptide_to_sources.items()):
-            genes = sorted(set(g for g, _ in sources))
-            accs = sorted(set(a for _, a in sources))
-            # 当肽段只映射到一个 gene 且该 gene 内只对应一个 accession 时，视为 unique
-            is_unique = len(genes) == 1 and len(accs) == 1
-            # species 简化为从 accession 推断或留空；这里留空，后续可补充
-            writer.writerow([
-                pep,
-                ";".join(genes),
-                ";".join(accs),
-                "1" if is_unique else "0",
-                "",
-            ])
+            by_gene = defaultdict(set)
+            all_accs = set()
+            for gene, acc in sources:
+                if not gene:
+                    continue
+                by_gene[gene].add(acc)
+                all_accs.add(acc)
+            # 仅当肽段全库唯一映射到单个 gene 的单个 accession 时，才标记 is_unique="1"
+            is_unique = len(by_gene) == 1 and len(all_accs) == 1
+            for gene, accs in sorted(by_gene.items()):
+                # 按 (peptide, gene) 逐行输出，避免将跨基因肽段合并为 "GENE1;GENE2" 伪基因
+                writer.writerow([
+                    pep,
+                    gene,
+                    ";".join(sorted(accs)),
+                    "1" if is_unique else "0",
+                    "",
+                ])
 
     print(f"[done] 肽段映射表已写入: {output_path}")
 

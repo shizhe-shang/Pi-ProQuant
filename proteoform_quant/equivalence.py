@@ -10,7 +10,7 @@
 """
 
 from dataclasses import dataclass
-from typing import Dict, List, Tuple
+from typing import Dict, List, Mapping, Tuple
 
 import numpy as np
 
@@ -35,11 +35,6 @@ class EquivalenceConfig:
         }
 
 
-def _peptide_signature(peptide_to_isoforms: Dict[str, Tuple[str, ...]]) -> str:
-    """把肽段→isoform 集合映射的 isoform 集合排序后用 ; 连接，作为等价类 key."""
-    return ";".join(sorted(peptide_to_isoforms.keys()))
-
-
 def build_equivalence(
     peptide_to_isoforms: Dict[str, List[str]],
     isoforms: List[str],
@@ -48,7 +43,7 @@ def build_equivalence(
     """为单个基因/蛋白组构建等价类。
 
     参数:
-      peptide_to_isoforms: dict, peptide -> list of isoform IDs（已去重）
+      peptide_to_isoforms: dict, peptide -> list of isoform IDs
       isoforms: 该基因所有候选 isoform ID 列表，决定 T 与列顺序
       config: 等价类构建配置（目前仅用于记录，酶切已在 peptide_map 阶段完成）
 
@@ -65,12 +60,14 @@ def build_equivalence(
     iso_to_idx = {iso: i for i, iso in enumerate(isoforms)}
     T = len(isoforms)
 
-    # 按 isoform 集合分等价类
+    # 按基因内去重后的 isoform 集合分等价类
     classes = {}
     for pep, isos in peptide_to_isoforms.items():
-        key = tuple(sorted(isos))
+        key = tuple(sorted({iso for iso in isos if iso in iso_to_idx}))
+        if not key:
+            continue
         if key not in classes:
-            classes[key] = {"peptides": [], "iso_set": set(isos)}
+            classes[key] = {"peptides": [], "iso_set": set(key)}
         classes[key]["peptides"].append(pep)
 
     M = len(classes)
@@ -81,9 +78,8 @@ def build_equivalence(
         representative = min(info["peptides"])
         peptides.append(representative)
         for iso in iso_tuple:
-            if iso in iso_to_idx:
-                # N_raw[m,t] = 该等价类中属于 t 的肽段数
-                N_raw[idx, iso_to_idx[iso]] = len(info["peptides"])
+            # N_raw[m,t] = 该等价类中属于 t 的肽段数
+            N_raw[idx, iso_to_idx[iso]] = len(info["peptides"])
 
     w = N_raw.sum(axis=0)
     # 避免除零
@@ -91,3 +87,25 @@ def build_equivalence(
     A = N_raw / w_safe[None, :]
 
     return peptides, N_raw, w, A, isoforms
+
+
+def aggregate_class_intensities(
+    peptide_to_isoforms: Mapping[str, List[str]],
+    peptide_intensities: Mapping[str, float],
+    isoforms: List[str],
+    N_raw: np.ndarray,
+) -> np.ndarray:
+    """将等价类内全部肽段的强度求和，对齐 N_raw 的行顺序。"""
+    iso_set = set(isoforms)
+    sig_totals: Dict[Tuple[str, ...], float] = {}
+    for pep, isos in peptide_to_isoforms.items():
+        key = tuple(sorted({iso for iso in isos if iso in iso_set}))
+        if not key:
+            continue
+        sig_totals[key] = sig_totals.get(key, 0.0) + float(peptide_intensities.get(pep, 0.0))
+
+    Y = np.zeros(N_raw.shape[0], dtype=float)
+    for m in range(N_raw.shape[0]):
+        key = tuple(sorted(isoforms[t] for t in np.flatnonzero(N_raw[m])))
+        Y[m] = sig_totals.get(key, 0.0)
+    return Y

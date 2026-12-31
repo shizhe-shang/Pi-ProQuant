@@ -24,13 +24,18 @@ def load_peptide_map(path: Path):
         reader = csv.reader(fh, delimiter="\t")
         next(reader)
         for row in reader:
+            if len(row) < 3:
+                continue
             peptide = row[0]
             gene = row[1]
-            accs = row[2].split(";")
+            if not gene or ";" in gene:
+                # 跨基因共享肽段在旧版单行格式下无法拆分到各基因的 accession，跳过以免构造伪基因
+                continue
+            accs = [a for a in row[2].split(";") if a]
             for acc in accs:
                 gene_peptide_isoforms[gene][peptide].add(acc)
     # 转回普通 dict
-    return {g: {p: list(isos) for p, isos in peps.items()} for g, peps in gene_peptide_isoforms.items()}
+    return {g: {p: sorted(isos) for p, isos in peps.items()} for g, peps in gene_peptide_isoforms.items()}
 
 
 def has_shared_peptides(peptide_to_isoforms: Dict[str, List[str]]) -> bool:
@@ -99,7 +104,7 @@ def generate_truth(
     isoforms: List[str],
     scenario: str,
     rng: np.random.Generator,
-) -> Tuple[np.ndarray, float]:
+) -> Tuple[np.ndarray, np.ndarray]:
     """为一个基因生成真实异构体丰度 θ。
 
     scenario 选项:

@@ -104,7 +104,9 @@ def load_peptide_map(path):
         next(reader)
         for row in reader:
             if len(row) >= 3:
-                mapping[row[0]].add(row[2])
+                for acc in row[2].split(";"):
+                    if acc:
+                        mapping[row[0]].add(acc)
     return mapping
 
 
@@ -164,8 +166,9 @@ def main():
 
     print(f"      组×state 记录: {len(rows)}")
     out_tsv = RESULTS_DIR / "pxd012986_statefc_comparison.tsv"
+    fieldnames = ["group", "n_acc", "n_clean_pep", "state", "log2fc_ours", "log2fc_openms", "diff"]
     with open(out_tsv, "w", encoding="utf-8", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=list(rows[0].keys()), delimiter="\t")
+        writer = csv.DictWriter(fh, fieldnames=fieldnames, delimiter="\t")
         writer.writeheader()
         writer.writerows(rows)
 
@@ -179,6 +182,8 @@ def main():
     multi = [r["diff"] for r in rows if r["n_acc"] > 1]
 
     def st(vals):
+        if not vals:
+            return {"n": 0, "median": float("nan"), "median_abs": float("nan"), "sd": float("nan")}
         return {
             "n": len(vals),
             "median": statistics.median(vals),

@@ -5,9 +5,10 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-ROOT = Path(__file__).parent.parent
+ROOT = Path(__file__).resolve().parent.parent
 CSV = ROOT / "sim_hye" / "sim_peptide_matrix.csv"
-PEP_MAP = ROOT / "matrices" / "peptide_map_human.tsv"
+_PEP_MAP_HUMAN = ROOT / "matrices" / "peptide_map_human.tsv"
+PEP_MAP = _PEP_MAP_HUMAN if _PEP_MAP_HUMAN.exists() else ROOT / "matrices" / "peptide_map.tsv"
 FASTA_IN = ROOT / "data_full" / "fasta" / "uniprot_human_isoform.fasta"
 OUT_DIR = Path(__file__).parent / "sepepquant_hye_input"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -20,9 +21,14 @@ with open(PEP_MAP, "r", encoding="utf-8") as fh:
     reader = csv.reader(fh, delimiter="\t")
     next(reader)
     for row in reader:
+        if len(row) < 3:
+            continue
         gene = row[1]
+        if not gene or ";" in gene:
+            continue
         for acc in row[2].split(";"):
-            acc_to_gene[acc] = gene
+            if acc:
+                acc_to_gene[acc] = gene
 
 # 从 sim_peptide_matrix 生成 peptide.tsv
 with open(CSV, "r", encoding="utf-8") as fh:

@@ -6,7 +6,7 @@
 
 import numpy as np
 from scipy.linalg import null_space
-from scipy.special import digamma, polygamma
+from scipy.special import gammaln
 
 
 def tangent_basis(T: int) -> np.ndarray:
@@ -115,6 +115,17 @@ def em_fit(
     return theta
 
 
+def intensity_to_counts(Y: np.ndarray, scale_div: float = 100.0):
+    """把连续强度按基因内正强度中位数缩放为计数，保留相对比例。"""
+    Y_arr = np.asarray(Y, dtype=float)
+    pos = Y_arr[Y_arr > 0]
+    if len(pos) > 0:
+        scale = max(float(np.median(pos)) / scale_div, 1e-12)
+    else:
+        scale = 1.0
+    return np.round(Y_arr / scale).astype(int), scale
+
+
 def nb_loglikelihood(
     Y: np.ndarray,
     theta: np.ndarray,
@@ -129,11 +140,7 @@ def nb_loglikelihood(
     """
     mu = scale * A @ phi(theta, w)
     mu = np.maximum(mu, 1e-300)
-    # 参数化：r = κ, p = κ/(κ+μ)
     r = kappa
-    # loglik = Σ [log Γ(Y+r) - log Γ(r) - log Γ(Y+1) + r log(p) + Y log(1-p)]
-    # 用 digamma/polygamma 展开；这里用 scipy 的 gammaln
-    from scipy.special import gammaln
     ll = (
         gammaln(Y + r).sum()
         - len(Y) * gammaln(r)

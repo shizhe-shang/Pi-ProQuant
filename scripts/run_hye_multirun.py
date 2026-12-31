@@ -26,6 +26,7 @@ from proteoform_quant import (
     build_equivalence,
     EquivalenceConfig,
     em_fit,
+    intensity_to_counts,
     unique_only,
     proportional,
     ProteoformMultinomialTorch,
@@ -44,7 +45,8 @@ PEPTIDE_SUMMARIES = [
     Path("./data_full/PXD002952/DIAumpire_5600_64_PeptideSummary.tsv"),
     Path("./data_full/PXD002952/DIAumpire_HYE124_TTOF5600_64var_PeptideSummary_201604130927.tsv"),
 ]
-PEPTIDE_MAP = Path("./matrices/peptide_map_human.tsv")
+_PEPTIDE_MAP_HUMAN = Path("./matrices/peptide_map_human.tsv")
+PEPTIDE_MAP = _PEPTIDE_MAP_HUMAN if _PEPTIDE_MAP_HUMAN.exists() else Path("./matrices/peptide_map.tsv")
 
 
 def load_hye_human_peptide_intensities(paths):
@@ -93,11 +95,6 @@ def simulate_from_hye(
     return Y
 
 
-def intensity_to_counts(Y):
-    scale = max(np.median(Y[Y > 0]), 1.0) / 100.0 if np.any(Y > 0) else 1.0
-    return np.round(Y / scale).astype(int)
-
-
 def main():
     rng = np.random.default_rng(20260812)
     config = EquivalenceConfig()
@@ -119,8 +116,13 @@ def main():
         reader = csv.reader(fh, delimiter="\t")
         next(reader)
         for row in reader:
-            peptide, gene, accs = row[0], row[1], row[2].split(";")
-            if peptide in peptide_intensity:
+            if len(row) < 3:
+                continue
+            peptide, gene = row[0], row[1]
+            if not gene or ";" in gene:
+                continue
+            accs = [a for a in row[2].split(";") if a]
+            if peptide in peptide_intensity and accs:
                 gene_peptide_isoforms[gene][peptide].update(accs)
                 gene_intensity[gene][peptide] = peptide_intensity[peptide]
     gene_peptide_isoforms = {
@@ -167,7 +169,7 @@ def main():
             continue
 
         Y_B = simulate_from_hye(N_raw, w, theta_B, class_intensity, 0.15, 0.10, rng)
-        Y_B_counts = intensity_to_counts(Y_B)
+        Y_B_counts, _ = intensity_to_counts(Y_B)
 
         # 保存 truth
         for i, iso in enumerate(isoforms):
